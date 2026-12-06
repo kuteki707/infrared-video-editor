@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "hot_pixel_threshold": 0.15,
+  "vignette_strength": 1.0,
+  "wb_mode": "gray_world",
+  "wb_gains": [1.0, 1.0, 1.0],
+  "color_mode": "channel_mix",
+  "mix_matrix": [
+    [0.15, -0.25, 1.35],
+    [0.05, 0.95, 0.05],
+    [1.15, -0.15, 0.05]
+  ],
+  "mono_weights": [0.5, 0.35, 0.15],
+  "lut_name": "ironbow",
+  "hue_shift": -8.0,
+  "saturation": 1.35,
+  "denoise_spatial": 0.1,
+  "denoise_temporal": 0.0,
+  "exposure_ev": 0.85,
+  "highlights": -0.2,
+  "shadows": 0.15,
+  "dehaze_strength": 0.25,
+  "clahe_strength": 0.25,
+  "sharpen_amount": 0.35
+}

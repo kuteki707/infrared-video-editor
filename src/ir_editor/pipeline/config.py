@@ -1,0 +1,171 @@
+"""GradeConfig schema, validation, JSON serialization, and preset helpers."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any, Literal
+
+WBMode = Literal["as_shot", "gray_world", "manual"]
+ColorMode = Literal["channel_mix", "monochrome", "false_color_lut"]
+
+_DEFAULT_IDENTITY_MATRIX = [
+    [1.0, 0.0, 0.0],
+    [0.0, 1.0, 0.0],
+    [0.0, 0.0, 1.0],
+]
+
+BUILTIN_PRESETS_DIR = Path(__file__).resolve().parent.parent.parent.parent / "presets"
+
+
+def _clamp(val: float, lo: float, hi: float) -> float:
+    return max(lo, min(hi, float(val)))
+
+
+@dataclass
+class GradeConfig:
+    """Non-destructive configuration for the 9-stage IR Computer Vision pipeline."""
+
+    version: int = 1
+    hot_pixel_threshold: float = 0.15
+    vignette_strength: float = 1.0
+    wb_mode: WBMode = "as_shot"
+    wb_gains: tuple[float, float, float] = (1.0, 1.0, 1.0)
+    color_mode: ColorMode = "channel_mix"
+    mix_matrix: list[list[float]] = field(
+        default_factory=lambda: [list(row) for row in _DEFAULT_IDENTITY_MATRIX]
+    )
+    mono_weights: tuple[float, float, float] = (0.5, 0.35, 0.15)
+    lut_name: str = "ironbow"
+    hue_shift: float = 0.0
+    saturation: float = 1.0
+    denoise_spatial: float = 0.0
+    denoise_temporal: float = 0.0
+    exposure_ev: float = 0.0
+    highlights: float = 0.0
+    shadows: float = 0.0
+    dehaze_strength: float = 0.0
+    clahe_strength: float = 0.0
+    sharpen_amount: float = 0.0
+
+    def clamped(self) -> GradeConfig:
+        """Return a copy with all numeric fields clamped to valid spec bounds."""
+        wb_mode: WBMode = self.wb_mode if self.wb_mode in ("as_shot", "gray_world", "manual") else "as_shot"
+        color_mode: ColorMode = (
+            self.color_mode
+            if self.color_mode in ("channel_mix", "monochrome", "false_color_lut")
+            else "channel_mix"
+        )
+        matrix = [
+            [_clamp(v, -4.0, 4.0) for v in row[:3]]
+            for row in self.mix_matrix[:3]
+        ]
+        while len(matrix) < 3:
+            matrix.append(list(_DEFAULT_IDENTITY_MATRIX[len(matrix)]))
+        for i, row in enumerate(matrix):
+            while len(row) < 3:
+                row.append(_DEFAULT_IDENTITY_MATRIX[i][len(row)])
+
+        return GradeConfig(
+            version=int(self.version),
+            hot_pixel_threshold=_clamp(self.hot_pixel_threshold, 0.0, 1.0),
+            vignette_strength=_clamp(self.vignette_strength, 0.0, 1.5),
+            wb_mode=wb_mode,
+            wb_gains=(
+                _clamp(self.wb_gains[0], 0.1, 8.0),
+                _clamp(self.wb_gains[1], 0.1, 8.0),
+                _clamp(self.wb_gains[2], 0.1, 8.0),
+            ),
+            color_mode=color_mode,
+            mix_matrix=matrix,
+            mono_weights=(
+                _clamp(self.mono_weights[0], 0.0, 2.0),
+                _clamp(self.mono_weights[1], 0.0, 2.0),
+                _clamp(self.mono_weights[2], 0.0, 2.0),
+            ),
+            lut_name=str(self.lut_name),
+            hue_shift=_clamp(self.hue_shift, -180.0, 180.0),
+            saturation=_clamp(self.saturation, 0.0, 2.0),
+            denoise_spatial=_clamp(self.denoise_spatial, 0.0, 1.0),
+            denoise_temporal=_clamp(self.denoise_temporal, 0.0, 1.0),
+            exposure_ev=_clamp(self.exposure_ev, -4.0, 4.0),
+            highlights=_clamp(self.highlights, -1.0, 1.0),
+            shadows=_clamp(self.shadows, -1.0, 1.0),
+            dehaze_strength=_clamp(self.dehaze_strength, 0.0, 1.0),
+            clahe_strength=_clamp(self.clahe_strength, 0.0, 1.0),
+            sharpen_amount=_clamp(self.sharpen_amount, 0.0, 2.0),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Convert to a JSON-serializable dictionary."""
+        data = asdict(self)
+        data["wb_gains"] = list(self.wb_gains)
+        data["mono_weights"] = list(self.mono_weights)
+        return data
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> GradeConfig:
+        """Construct a GradeConfig from a dictionary, filling missing defaults."""
+        defaults = cls()
+        wb_gains_raw = data.get("wb_gains", defaults.wb_gains)
+        mono_raw = data.get("mono_weights", defaults.mono_weights)
+        matrix_raw = data.get("mix_matrix", defaults.mix_matrix)
+        return cls(
+            version=int(data.get("version", defaults.version)),
+            hot_pixel_threshold=float(data.get("hot_pixel_threshold", defaults.hot_pixel_threshold)),
+            vignette_strength=float(data.get("vignette_strength", defaults.vignette_strength)),
+            wb_mode=data.get("wb_mode", defaults.wb_mode),
+            wb_gains=(float(wb_gains_raw[0]), float(wb_gains_raw[1]), float(wb_gains_raw[2])),
+            color_mode=data.get("color_mode", defaults.color_mode),
+            mix_matrix=[[float(x) for x in row] for row in matrix_raw],
+            mono_weights=(float(mono_raw[0]), float(mono_raw[1]), float(mono_raw[2])),
+            lut_name=str(data.get("lut_name", defaults.lut_name)),
+            hue_shift=float(data.get("hue_shift", defaults.hue_shift)),
+            saturation=float(data.get("saturation", defaults.saturation)),
+            denoise_spatial=float(data.get("denoise_spatial", defaults.denoise_spatial)),
+            denoise_temporal=float(data.get("denoise_temporal", defaults.denoise_temporal)),
+            exposure_ev=float(data.get("exposure_ev", defaults.exposure_ev)),
+            highlights=float(data.get("highlights", defaults.highlights)),
+            shadows=float(data.get("shadows", defaults.shadows)),
+            dehaze_strength=float(data.get("dehaze_strength", defaults.dehaze_strength)),
+            clahe_strength=float(data.get("clahe_strength", defaults.clahe_strength)),
+            sharpen_amount=float(data.get("sharpen_amount", defaults.sharpen_amount)),
+        ).clamped()
+
+    def save_json(self, path: str | Path) -> None:
+        """Write GradeConfig to a human-readable .irgrade.json file."""
+        p = Path(path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(self.to_dict(), indent=2) + "\n", encoding="utf-8")
+
+    @classmethod
+    def load_json(cls, path: str | Path) -> GradeConfig:
+        """Load GradeConfig from a JSON preset file."""
+        p = Path(path)
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return cls.from_dict(data)
+
+
+def list_builtin_presets(presets_dir: Path | None = None) -> dict[str, Path]:
+    """Return mapping of preset stem -> Path for built-in .irgrade.json presets."""
+    root = presets_dir or BUILTIN_PRESETS_DIR
+    if not root.is_dir():
+        return {}
+    out: dict[str, Path] = {}
+    for p in sorted(root.glob("*.irgrade.json")):
+        name = p.name.removesuffix(".irgrade.json")
+        out[name] = p
+    return out
+
+
+def load_preset(name_or_path: str | Path, presets_dir: Path | None = None) -> GradeConfig:
+    """Load a GradeConfig by built-in preset name or filesystem path."""
+    candidate = Path(name_or_path)
+    if candidate.is_file():
+        return GradeConfig.load_json(candidate)
+    builtins = list_builtin_presets(presets_dir)
+    key = str(name_or_path).removesuffix(".irgrade.json")
+    if key in builtins:
+        return GradeConfig.load_json(builtins[key])
+    raise FileNotFoundError(f"Preset not found: {name_or_path}")

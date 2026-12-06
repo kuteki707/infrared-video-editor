@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "hot_pixel_threshold": 0.0,
+  "vignette_strength": 1.0,
+  "wb_mode": "as_shot",
+  "wb_gains": [1.0, 1.0, 1.0],
+  "color_mode": "channel_mix",
+  "mix_matrix": [
+    [1.0, 0.0, 0.0],
+    [0.0, 1.0, 0.0],
+    [0.0, 0.0, 1.0]
+  ],
+  "mono_weights": [0.5, 0.35, 0.15],
+  "lut_name": "ironbow",
+  "hue_shift": 0.0,
+  "saturation": 1.0,
+  "denoise_spatial": 0.0,
+  "denoise_temporal": 0.0,
+  "exposure_ev": 0.0,
+  "highlights": 0.0,
+  "shadows": 0.0,
+  "dehaze_strength": 0.0,
+  "clahe_strength": 0.0,
+  "sharpen_amount": 0.0
+}
