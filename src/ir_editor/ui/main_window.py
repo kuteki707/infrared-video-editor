@@ -63,7 +63,11 @@ class MainWindow(QMainWindow):
     def __init__(self, initial_clip: Path | None = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Infrared Video Editor (.mcraw)")
-        self.resize(1380, 860)
+        self.resize(1600, 960)
+        screen = self.screen()
+        if screen is not None:
+            avail = screen.availableGeometry()
+            self.resize(min(1600, int(avail.width() * 0.92)), min(960, int(avail.height() * 0.92)))
 
         self._clip: McrawClip | None = None
         self._config: GradeConfig = GradeConfig()
@@ -194,8 +198,9 @@ class MainWindow(QMainWindow):
         # Right Inspector Panel inside QScrollArea
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setMinimumWidth(360)
-        scroll.setMaximumWidth(450)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setMinimumWidth(420)
+        scroll.setMaximumWidth(520)
         inspector = QWidget()
         insp_layout = QVBoxLayout(inspector)
         insp_layout.setContentsMargins(8, 8, 8, 8)
@@ -212,6 +217,8 @@ class MainWindow(QMainWindow):
         filter_row = QHBoxLayout()
         filter_row.addWidget(QLabel("IR Filter:"))
         self.ir_filter_combo = QComboBox()
+        self.ir_filter_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.ir_filter_combo.setMinimumContentsLength(18)
         for f_name in AVAILABLE_IR_FILTERS:
             prof = get_ir_filter_profile(f_name)
             self.ir_filter_combo.addItem(prof.label, f_name)
@@ -339,6 +346,7 @@ class MainWindow(QMainWindow):
         splitter.addWidget(scroll)
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 1)
+        splitter.setSizes([1140, 440])
 
         # Wire all slider signals
         for slider in (
