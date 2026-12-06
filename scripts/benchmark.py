@@ -14,8 +14,9 @@ from ir_editor.decoder import McrawClip
 from ir_editor.export import ExportOptions, export_clip
 from ir_editor.pipeline import load_preset, process_frame
 
-DEFAULT_CLIP = Path(__file__).resolve().parent.parent / "videos" / "VIDEO_20261130_120030.0.mcraw"
-FALLBACK_CLIP = Path(__file__).resolve().parent.parent / "videos" / "VIDEO_20261130_115036.0.mcraw"
+VIDEOS_DIR = Path(__file__).resolve().parent.parent / "videos"
+DEFAULT_CLIP = next(VIDEOS_DIR.rglob("VIDEO_20261130_120030.0.mcraw"), VIDEOS_DIR / "VIDEO_20261130_120030.0.mcraw")
+FALLBACK_CLIP = next(VIDEOS_DIR.rglob("VIDEO_20261130_115036.0.mcraw"), VIDEOS_DIR / "VIDEO_20261130_115036.0.mcraw")
 
 
 def run_benchmark(

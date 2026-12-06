@@ -11,7 +11,7 @@ import pytest
 from ir_editor.decoder import McrawClip
 
 VIDEOS_DIR = Path(__file__).resolve().parent.parent / "videos"
-SAMPLE_CLIP = VIDEOS_DIR / "VIDEO_20261130_115036.0.mcraw"
+SAMPLE_CLIP = next(VIDEOS_DIR.rglob("VIDEO_20261130_115036.0.mcraw"), VIDEOS_DIR / "VIDEO_20261130_115036.0.mcraw")
 
 
 def test_missing_file_raises() -> None:

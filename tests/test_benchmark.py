@@ -11,7 +11,8 @@ import pytest
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 BENCH_SCRIPT = ROOT_DIR / "scripts" / "benchmark.py"
-SAMPLE_CLIP = ROOT_DIR / "videos" / "VIDEO_20261130_115036.0.mcraw"
+VIDEOS_DIR = ROOT_DIR / "videos"
+SAMPLE_CLIP = next(VIDEOS_DIR.rglob("VIDEO_20261130_115036.0.mcraw"), VIDEOS_DIR / "VIDEO_20261130_115036.0.mcraw")
 
 
 @pytest.mark.skipif(not SAMPLE_CLIP.is_file(), reason="Sample .mcraw clip not present")

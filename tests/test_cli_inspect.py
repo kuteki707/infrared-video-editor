@@ -9,7 +9,8 @@ import pytest
 
 from ir_editor.cli import main
 
-SAMPLE_CLIP = Path(__file__).resolve().parent.parent / "videos" / "VIDEO_20261130_115036.0.mcraw"
+VIDEOS_DIR = Path(__file__).resolve().parent.parent / "videos"
+SAMPLE_CLIP = next(VIDEOS_DIR.rglob("VIDEO_20261130_115036.0.mcraw"), VIDEOS_DIR / "VIDEO_20261130_115036.0.mcraw")
 
 
 @pytest.mark.skipif(not SAMPLE_CLIP.is_file(), reason="Sample .mcraw clip not present")

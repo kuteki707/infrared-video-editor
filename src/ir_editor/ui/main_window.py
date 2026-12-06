@@ -31,6 +31,7 @@ from ir_editor.pipeline import (
     AVAILABLE_LUTS,
     GradeConfig,
     get_ir_filter_profile,
+    infer_ir_filter_from_path,
     list_builtin_presets,
     load_preset,
 )
@@ -402,7 +403,19 @@ class MainWindow(QMainWindow):
                 )
                 self._config = proj.grade_config.clamped()
             except Exception:
-                self._config = GradeConfig()
+                detected = infer_ir_filter_from_path(clip_path)
+                self._config = (
+                    GradeConfig().adapted_for_filter(detected) if detected else GradeConfig()
+                )
+        else:
+            detected = infer_ir_filter_from_path(clip_path)
+            self._config = (
+                GradeConfig().adapted_for_filter(detected) if detected else GradeConfig()
+            )
+
+        self.preset_combo.blockSignals(True)
+        self.preset_combo.setCurrentIndex(0)
+        self.preset_combo.blockSignals(False)
 
         self.setWindowTitle(f"Infrared Video Editor — {clip_path.name}")
         self.scrub_slider.blockSignals(True)
@@ -689,10 +702,13 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ Actions (Open/Save/Export)
     def _action_open_clip(self) -> None:
+        start_dir = Path.cwd() / "videos"
+        if not start_dir.is_dir():
+            start_dir = Path.cwd()
         path, _ = QFileDialog.getOpenFileName(
             self,
             "Open MotionCam RAW (.mcraw)",
-            str(Path.cwd()),
+            str(start_dir),
             "MotionCam RAW (*.mcraw);;All Files (*)",
         )
         if path:

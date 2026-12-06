@@ -23,6 +23,7 @@ See `specs/` for the architecture and milestone contracts:
   8. Exposure, highlights/shadows, dark-channel IR dehazing, and Lab luminance CLAHE
   9. Unsharp masking, orientation handling, and 4096-entry sRGB encoding
 - **IR Filter Adaptation (`590nm`, `720nm`, `850nm`, `950nm`):**
+  - Automatically inherits the filter wavelength when clips are organized into filter folders (e.g. `videos/590nm/*.mcraw`, `videos/950nm/*.mcraw`), unless overridden by a saved `.irproj.json` sidecar or explicit CLI `--ir-filter` / `--preset`.
   - Adapts pipeline defaults to the mounted IR passband filter.
   - **`950nm`** enforces pure monochrome output (equal Bayer photosite averaging) and disables color-grading controls in the GUI.
 - **Desktop GUI (`PySide6`):** Before/After/Split viewport, live R/G/B/Luma histogram, In/Out trim markers, `.irgrade.json` presets & `.irproj.json` sidecar persistence, non-blocking render/export worker threads.
@@ -37,23 +38,23 @@ uv sync --dev
 
 ### Desktop GUI
 ```bash
-uv run ir-editor gui videos/VIDEO_20261130_115036.0.mcraw
+uv run ir-editor gui videos/590nm/VIDEO_20261130_115036.0.mcraw
 ```
 Keyboard shortcuts: `Space` (Play/Pause), `Left`/`Right` (Step frame), `I` (Set In), `O` (Set Out).
 
 ### Headless CLI
 ```bash
 # Inspect clip metadata
-uv run ir-editor inspect videos/VIDEO_20261130_115036.0.mcraw
+uv run ir-editor inspect videos/590nm/VIDEO_20261130_115036.0.mcraw
 
 # Render a single frame to PNG
-uv run ir-editor render-frame videos/VIDEO_20261130_115036.0.mcraw --frame 0 --preset aerochrome_foliage --out out.png
+uv run ir-editor render-frame videos/590nm/VIDEO_20261130_115036.0.mcraw --frame 0 --preset aerochrome_foliage --out out.png
 
-# Render with 950nm monochrome adaptation
-uv run ir-editor render-frame videos/VIDEO_20261130_115036.0.mcraw --frame 0 --ir-filter 950nm --out out_950.png
+# Automatically inherits 950nm monochrome adaptation from folder name
+uv run ir-editor render-frame videos/950nm/VIDEO_20261130_120131.0.mcraw --frame 0 --out out_950.png
 
 # Export trimmed segment to H.264 MP4 + AAC audio
-uv run ir-editor export videos/VIDEO_20261130_115036.0.mcraw --out trimmed.mp4 --preset aerochrome_foliage --start 0 --end 120
+uv run ir-editor export videos/590nm/VIDEO_20261130_115036.0.mcraw --out trimmed.mp4 --preset aerochrome_foliage --start 0 --end 120
 ```
 
 ## Testing & Benchmarks

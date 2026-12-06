@@ -17,6 +17,7 @@ from ir_editor.pipeline import (
     compute_histogram,
     get_ir_filter_profile,
     get_lut,
+    infer_ir_filter_from_path,
     list_builtin_presets,
     load_preset,
     process_frame,
@@ -28,7 +29,9 @@ from ir_editor.pipeline.processor import (
     repair_hot_pixels,
 )
 
-SAMPLE_CLIP = Path(__file__).resolve().parent.parent / "videos" / "VIDEO_20261130_115036.0.mcraw"
+VIDEOS_DIR = Path(__file__).resolve().parent.parent / "videos"
+SAMPLE_CLIP = next(VIDEOS_DIR.rglob("VIDEO_20261130_115036.0.mcraw"), VIDEOS_DIR / "VIDEO_20261130_115036.0.mcraw")
+SAMPLE_950_CLIP = next((VIDEOS_DIR / "950nm").glob("*.mcraw"), VIDEOS_DIR / "950nm" / "missing.mcraw")
 
 
 def _make_synthetic_frame(
@@ -303,6 +306,37 @@ def test_cli_render_frame_950nm_no_color(tmp_path: Path) -> None:
             "0",
             "--ir-filter",
             "950nm",
+            "--scale",
+            "0.5",
+            "--out",
+            str(out_png),
+        ]
+    )
+    assert rc == 0
+    img = cv2.imread(str(out_png))
+    assert img is not None
+    assert np.array_equal(img[:, :, 0], img[:, :, 1])
+    assert np.array_equal(img[:, :, 1], img[:, :, 2])
+
+
+def test_infer_ir_filter_from_path() -> None:
+    assert infer_ir_filter_from_path("videos/590nm/clip.mcraw") == "590nm"
+    assert infer_ir_filter_from_path("videos/720nm/clip.mcraw") == "720nm"
+    assert infer_ir_filter_from_path("videos/850nm/clip.mcraw") == "850nm"
+    assert infer_ir_filter_from_path("videos/950nm/clip.mcraw") == "950nm"
+    assert infer_ir_filter_from_path("videos/950/clip.mcraw") == "950nm"
+    assert infer_ir_filter_from_path("videos/clip.mcraw") is None
+
+
+@pytest.mark.skipif(not SAMPLE_950_CLIP.is_file(), reason="Sample 950nm .mcraw clip not present")
+def test_cli_render_frame_inherits_950nm_from_folder(tmp_path: Path) -> None:
+    out_png = tmp_path / "auto_950nm.png"
+    rc = cli_main(
+        [
+            "render-frame",
+            str(SAMPLE_950_CLIP),
+            "--frame",
+            "0",
             "--scale",
             "0.5",
             "--out",

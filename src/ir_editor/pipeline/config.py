@@ -119,6 +119,20 @@ def get_ir_filter_profile(ir_filter: str) -> IRFilterProfile:
     return IR_FILTER_PROFILES["720nm"]
 
 
+def infer_ir_filter_from_path(path: str | Path) -> IRFilter | None:
+    """Infer IR filter wavelength from parent directory names (e.g. videos/950nm/clip.mcraw)."""
+    p = Path(path)
+    # Check closest parent directories first, then filename stem tokens.
+    candidates = [part.strip().lower() for part in reversed(p.parent.parts)]
+    candidates.append(p.stem.strip().lower())
+    for token in candidates:
+        for f_name in AVAILABLE_IR_FILTERS:
+            num = f_name.removesuffix("nm")
+            if token == f_name or token == num or f_name in token:
+                return f_name
+    return None
+
+
 def _clamp(val: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, float(val)))
 

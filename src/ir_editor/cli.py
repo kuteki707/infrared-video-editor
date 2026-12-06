@@ -14,6 +14,7 @@ from ir_editor.export import ExportOptions, export_clip
 from ir_editor.pipeline import (
     AVAILABLE_IR_FILTERS,
     GradeConfig,
+    infer_ir_filter_from_path,
     list_builtin_presets,
     load_preset,
     process_frame,
@@ -24,10 +25,12 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
     with McrawClip(args.input) as clip:
         info = clip.info
         audio = clip.get_audio_pcm()
+        inferred_filter = infer_ir_filter_from_path(info.path)
         payload = {
             "path": str(info.path),
             "device_model": info.device_model,
             "camera_id": info.camera_id,
+            "inferred_ir_filter": inferred_filter,
             "width": info.width,
             "height": info.height,
             "frame_count": info.frame_count,
@@ -49,6 +52,8 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
         print(f"File:          {payload['path']}")
         if info.device_model or info.camera_id:
             print(f"Device:        {info.device_model} (cameraId={info.camera_id})")
+        if inferred_filter:
+            print(f"IR Filter:     {inferred_filter} (inherited from path)")
         print(f"Resolution:    {info.width} x {info.height} ({info.bayer_pattern})")
         print(f"Frames / FPS:  {info.frame_count} frames @ {payload['fps']} fps ({payload['duration_s']} s)")
         print(f"RAW Levels:    black={list(info.black_level)}, white={info.white_level}")
@@ -60,8 +65,22 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
     return 0
 
 
+def _resolve_grade(preset: str | None, ir_filter: str | None, input_path: Path | None = None) -> GradeConfig:
+    cfg = load_preset(preset) if preset else GradeConfig()
+    effective_filter = ir_filter
+    if effective_filter is None and preset is None and input_path is not None:
+        effective_filter = infer_ir_filter_from_path(input_path)
+
+    if effective_filter:
+        if preset:
+            cfg = GradeConfig.from_dict({**cfg.to_dict(), "ir_filter": effective_filter})
+        else:
+            cfg = cfg.adapted_for_filter(effective_filter)  # type: ignore[arg-type]
+    return cfg
+
+
 def _cmd_render_frame(args: argparse.Namespace) -> int:
-    cfg = _resolve_grade(args.preset, args.ir_filter)
+    cfg = _resolve_grade(args.preset, args.ir_filter, args.input)
     with McrawClip(args.input) as clip:
         frame_idx = int(args.frame)
         raw = clip.get_frame(frame_idx)
@@ -98,18 +117,8 @@ def _cmd_render_frame(args: argparse.Namespace) -> int:
     return 0
 
 
-def _resolve_grade(preset: str | None, ir_filter: str | None) -> GradeConfig:
-    cfg = load_preset(preset) if preset else GradeConfig()
-    if ir_filter:
-        if preset:
-            cfg = GradeConfig.from_dict({**cfg.to_dict(), "ir_filter": ir_filter})
-        else:
-            cfg = cfg.adapted_for_filter(ir_filter)  # type: ignore[arg-type]
-    return cfg
-
-
 def _cmd_export(args: argparse.Namespace) -> int:
-    cfg = _resolve_grade(args.preset, args.ir_filter)
+    cfg = _resolve_grade(args.preset, args.ir_filter, args.input)
     with McrawClip(args.input) as clip:
         def _on_progress(done: int, total: int) -> bool:
             if done == total or done == 1 or done % 10 == 0:

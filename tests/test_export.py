@@ -13,7 +13,8 @@ from ir_editor.decoder import McrawClip
 from ir_editor.export import ExportCancelledError, ExportOptions, export_clip
 from ir_editor.pipeline import GradeConfig
 
-SAMPLE_CLIP = Path(__file__).resolve().parent.parent / "videos" / "VIDEO_20261130_115036.0.mcraw"
+VIDEOS_DIR = Path(__file__).resolve().parent.parent / "videos"
+SAMPLE_CLIP = next(VIDEOS_DIR.rglob("VIDEO_20261130_115036.0.mcraw"), VIDEOS_DIR / "VIDEO_20261130_115036.0.mcraw")
 
 
 def _ffprobe_json(path: Path) -> dict:

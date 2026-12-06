@@ -29,7 +29,7 @@ Keep the UI strictly decoupled from CV processing and export:
    - **Live Histogram / Channel Scopes:**
      - Real-time 256-bin R, G, B + Luminance overlay histogram computed from the current preview frame.
    - **Preset Picker:** Dropdown of built-in + user JSON presets.
-   - **IR Filter Selector:** Dropdown/segmented selector for **`590nm`**, **`720nm`**, **`850nm`**, **`950nm`**. Switching filters adapts pipeline defaults (color mode, luminance weights, channel mix/contrast) to the physical passband; selecting **`950nm`** enforces pure monochrome output and disables color-grading controls (Color Mode, Channel Mix, Hue, Saturation, White Balance).
+   - **IR Filter Selector:** Dropdown/segmented selector for **`590nm`**, **`720nm`**, **`850nm`**, **`950nm`**. When opening a clip without an existing `.irproj.json` sidecar, the editor automatically inherits the filter wavelength from the parent folder path (e.g. `videos/950nm/clip.mcraw` -> `950nm`). Switching filters adapts pipeline defaults (color mode, luminance weights, channel mix/contrast) to the physical passband; selecting **`950nm`** enforces pure monochrome output and disables color-grading controls (Color Mode, Channel Mix, Hue, Saturation, White Balance).
    - **Collapsible Parameter Groups** matching `GradeConfig`:
      1. *Calibration & Repair:* Hot Pixel Threshold, Vignette Correction, White Balance (`As Shot` / `Gray World` / `Manual R, G, B`).
      2. *IR Color & LUTs:* Color Mode (`Channel Mix` / `Monochrome` / `False-Color LUT`), quick channel-swap button, 3×3 matrix / preset selector, Hue, Saturation, LUT selector.

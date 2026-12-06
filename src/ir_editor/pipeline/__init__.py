@@ -10,6 +10,7 @@ from ir_editor.pipeline.config import (
     IRFilterProfile,
     WBMode,
     get_ir_filter_profile,
+    infer_ir_filter_from_path,
     list_builtin_presets,
     load_preset,
 )
@@ -30,6 +31,7 @@ __all__ = [
     "compute_histogram",
     "get_ir_filter_profile",
     "get_lut",
+    "infer_ir_filter_from_path",
     "list_builtin_presets",
     "load_preset",
     "process_frame",

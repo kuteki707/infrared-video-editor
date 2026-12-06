@@ -21,7 +21,9 @@ from ir_editor.ui import (
     sidecar_path_for,
 )
 
-SAMPLE_CLIP = Path(__file__).resolve().parent.parent / "videos" / "VIDEO_20261130_115036.0.mcraw"
+VIDEOS_DIR = Path(__file__).resolve().parent.parent / "videos"
+SAMPLE_CLIP = next(VIDEOS_DIR.rglob("VIDEO_20261130_115036.0.mcraw"), VIDEOS_DIR / "VIDEO_20261130_115036.0.mcraw")
+SAMPLE_950_CLIP = next((VIDEOS_DIR / "950nm").glob("*.mcraw"), VIDEOS_DIR / "950nm" / "missing.mcraw")
 
 
 def _pump_events(app: QApplication, predicate, timeout_s: float = 3.0) -> None:
@@ -62,6 +64,7 @@ def test_gui_offscreen_smoke_presets_filters_split_and_trims() -> None:
         assert win.viewport._after_img.width() == 1296
         assert win.viewport._after_img.height() == 972
         assert win.histogram_widget._hist is not None
+        assert win._config.ir_filter == "590nm"
 
         # Cycle through all built-in presets
         for pname in list_builtin_presets():
@@ -117,6 +120,15 @@ def test_gui_offscreen_smoke_presets_filters_split_and_trims() -> None:
         assert win._trim_start == 10
         assert win._trim_end == 25
         _pump_events(app, lambda: not win._render_in_flight)
+
+        # Verify initial clip in videos/590nm/ automatically inherited 590nm
+        # Opening a clip in videos/950nm/ must automatically inherit 950nm and lock color controls
+        if SAMPLE_950_CLIP.is_file():
+            win.open_clip(SAMPLE_950_CLIP)
+            _pump_events(app, lambda: not win._render_in_flight)
+            assert win._config.ir_filter == "950nm"
+            assert win._config.color_mode == "monochrome"
+            assert not win.color_mode_combo.isEnabled()
     finally:
         win.close()
         app.processEvents()
