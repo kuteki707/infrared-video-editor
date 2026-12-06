@@ -1,0 +1,15 @@
+.venv/
+build/
+dist/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.pyo
+*.so
+*.dylib
+*.mp4
+*.png
+*.dng
+*.wav
+videos/
