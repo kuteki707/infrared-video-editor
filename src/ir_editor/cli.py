@@ -10,6 +10,7 @@ from pathlib import Path
 import cv2
 
 from ir_editor.decoder import McrawClip
+from ir_editor.export import ExportOptions, export_clip
 from ir_editor.pipeline import (
     AVAILABLE_IR_FILTERS,
     GradeConfig,
@@ -60,11 +61,7 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
 
 
 def _cmd_render_frame(args: argparse.Namespace) -> int:
-    cfg = load_preset(args.preset) if args.preset else GradeConfig()
-    if args.ir_filter:
-        cfg = cfg.adapted_for_filter(args.ir_filter) if not args.preset else GradeConfig.from_dict(
-            {**cfg.to_dict(), "ir_filter": args.ir_filter}
-        )
+    cfg = _resolve_grade(args.preset, args.ir_filter)
     with McrawClip(args.input) as clip:
         frame_idx = int(args.frame)
         raw = clip.get_frame(frame_idx)
@@ -101,6 +98,45 @@ def _cmd_render_frame(args: argparse.Namespace) -> int:
     return 0
 
 
+def _resolve_grade(preset: str | None, ir_filter: str | None) -> GradeConfig:
+    cfg = load_preset(preset) if preset else GradeConfig()
+    if ir_filter:
+        if preset:
+            cfg = GradeConfig.from_dict({**cfg.to_dict(), "ir_filter": ir_filter})
+        else:
+            cfg = cfg.adapted_for_filter(ir_filter)  # type: ignore[arg-type]
+    return cfg
+
+
+def _cmd_export(args: argparse.Namespace) -> int:
+    cfg = _resolve_grade(args.preset, args.ir_filter)
+    with McrawClip(args.input) as clip:
+        def _on_progress(done: int, total: int) -> bool:
+            if done == total or done == 1 or done % 10 == 0:
+                pct = (done / total) * 100.0
+                print(f"\rExporting: {done}/{total} ({pct:5.1f}%)", end="", flush=True)
+            return True
+
+        opts = ExportOptions(
+            output_path=args.out,
+            start_frame=int(args.start),
+            end_frame=args.end,
+            crf=int(args.crf),
+            preset=args.ffmpeg_preset,
+            scale=float(args.scale),
+            include_audio=not bool(args.no_audio),
+        )
+        result = export_clip(clip, cfg, opts, progress_callback=_on_progress)
+        print()
+
+    audio_str = "with AAC audio" if result.has_audio else "video-only"
+    print(
+        f"Exported {result.frame_count} frames ({result.width}x{result.height} @ "
+        f"{result.fps:.2f} fps, {audio_str}) in {result.elapsed_s:.2f}s -> {result.output_path}"
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ir-editor", description="Infrared Video Editor CLI")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -130,6 +166,29 @@ def build_parser() -> argparse.ArgumentParser:
     render_parser.add_argument("--out", type=Path, required=True, help="Output PNG path")
     render_parser.add_argument("--profile", action="store_true", help="Print per-stage timings")
     render_parser.set_defaults(func=_cmd_render_frame)
+
+    export_parser = subparsers.add_parser("export", help="Export trimmed .mcraw segment to MP4")
+    export_parser.add_argument("input", type=Path, help="Path to .mcraw file")
+    export_parser.add_argument("--out", type=Path, required=True, help="Output MP4 path")
+    export_parser.add_argument(
+        "--preset",
+        type=str,
+        default=None,
+        help=f"Path to .irgrade.json or built-in preset ({builtin_names})",
+    )
+    export_parser.add_argument(
+        "--ir-filter",
+        choices=AVAILABLE_IR_FILTERS,
+        default=None,
+        help="Adapt pipeline to IR filter wavelength (590nm, 720nm, 850nm, 950nm)",
+    )
+    export_parser.add_argument("--start", type=int, default=0, help="Inclusive start frame index")
+    export_parser.add_argument("--end", type=int, default=None, help="Inclusive end frame index")
+    export_parser.add_argument("--crf", type=int, default=18, help="libx264 CRF quality (0-51)")
+    export_parser.add_argument("--ffmpeg-preset", type=str, default="medium", help="libx264 speed preset")
+    export_parser.add_argument("--scale", type=float, default=1.0, help="Export scale (default 1.0)")
+    export_parser.add_argument("--no-audio", action="store_true", help="Export video-only MP4")
+    export_parser.set_defaults(func=_cmd_export)
 
     return parser
 
