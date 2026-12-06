@@ -137,6 +137,12 @@ def _cmd_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_gui(args: argparse.Namespace) -> int:
+    from ir_editor.ui import launch_gui
+
+    return launch_gui(initial_clip=args.input)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ir-editor", description="Infrared Video Editor CLI")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -189,6 +195,10 @@ def build_parser() -> argparse.ArgumentParser:
     export_parser.add_argument("--scale", type=float, default=1.0, help="Export scale (default 1.0)")
     export_parser.add_argument("--no-audio", action="store_true", help="Export video-only MP4")
     export_parser.set_defaults(func=_cmd_export)
+
+    gui_parser = subparsers.add_parser("gui", help="Launch PySide6 desktop editor")
+    gui_parser.add_argument("input", type=Path, nargs="?", default=None, help="Optional .mcraw file to open")
+    gui_parser.set_defaults(func=_cmd_gui)
 
     return parser
 
