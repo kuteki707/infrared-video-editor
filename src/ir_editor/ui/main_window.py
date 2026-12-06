@@ -46,7 +46,7 @@ from ir_editor.ui.workers import ExportWorker, RenderWorker
 _MATRIX_PRESETS: dict[str, list[list[float]]] = {
     "Natural Identity": [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
     "R/B Channel Swap": [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]],
-    "Aerochrome Foliage": [[0.15, -0.25, 1.35], [0.05, 0.95, 0.05], [1.15, -0.15, 0.05]],
+    "Aerochrome Foliage": [[-2.2, -0.3, 3.5], [0.85, 0.75, -0.6], [2.4, 0.25, -1.65]],
 }
 
 
@@ -205,7 +205,7 @@ class MainWindow(QMainWindow):
         insp_layout.addWidget(self.histogram_widget)
 
         # IR Filter & Preset Card
-        top_group = QGroupBox("IR Filter & Presets")
+        top_group = QGroupBox("IR Filter && Presets")
         top_layout = QVBoxLayout(top_group)
         top_layout.setSpacing(6)
 
@@ -239,7 +239,7 @@ class MainWindow(QMainWindow):
         insp_layout.addWidget(top_group)
 
         # Group 1: Calibration & Repair
-        cal_group = QGroupBox("Calibration & White Balance")
+        cal_group = QGroupBox("Calibration && White Balance")
         cal_layout = QVBoxLayout(cal_group)
         self.hot_pixel_slider = SliderRow("Hot Pixel", 0.0, 1.0, 0.01, 0.15)
         self.vignette_slider = SliderRow("Vignette", 0.0, 1.5, 0.05, 1.0)
@@ -265,7 +265,7 @@ class MainWindow(QMainWindow):
         insp_layout.addWidget(cal_group)
 
         # Group 2: IR Color & LUTs
-        self.color_group = QGroupBox("IR Color & False-Color LUT")
+        self.color_group = QGroupBox("IR Color && False-Color LUT")
         col_layout = QVBoxLayout(self.color_group)
 
         cm_row = QHBoxLayout()
@@ -281,6 +281,7 @@ class MainWindow(QMainWindow):
         mat_row = QHBoxLayout()
         mat_row.addWidget(QLabel("Matrix:"))
         self.matrix_combo = QComboBox()
+        self.matrix_combo.addItem("Custom Matrix", "")
         for mname in _MATRIX_PRESETS:
             self.matrix_combo.addItem(mname, mname)
         self.matrix_combo.currentIndexChanged.connect(self._on_matrix_preset_changed)
@@ -306,7 +307,7 @@ class MainWindow(QMainWindow):
         insp_layout.addWidget(self.color_group)
 
         # Group 3: Tone & Enhancement
-        tone_group = QGroupBox("Tone & IR Enhancement")
+        tone_group = QGroupBox("Tone && IR Enhancement")
         tone_layout = QVBoxLayout(tone_group)
         self.exposure_slider = SliderRow("Exposure (EV)", -4.0, 4.0, 0.05, 0.0)
         self.highlights_slider = SliderRow("Highlights", -1.0, 1.0, 0.02, 0.0)
@@ -324,7 +325,7 @@ class MainWindow(QMainWindow):
         insp_layout.addWidget(tone_group)
 
         # Group 4: Denoise & Detail
-        det_group = QGroupBox("Denoise & Detail")
+        det_group = QGroupBox("Denoise && Detail")
         det_layout = QVBoxLayout(det_group)
         self.denoise_spatial_slider = SliderRow("Spatial Denoise", 0.0, 1.0, 0.02, 0.0)
         self.denoise_temporal_slider = SliderRow("Temporal Denoise", 0.0, 1.0, 0.02, 0.0)
@@ -500,6 +501,19 @@ class MainWindow(QMainWindow):
         if idx_lut >= 0:
             self.lut_combo.setCurrentIndex(idx_lut)
 
+        matched_mat = ""
+        for mname, mvals in _MATRIX_PRESETS.items():
+            if all(
+                abs(cfg.mix_matrix[r][c] - mvals[r][c]) < 1e-3
+                for r in range(3)
+                for c in range(3)
+            ):
+                matched_mat = mname
+                break
+        idx_mat = self.matrix_combo.findData(matched_mat)
+        if idx_mat >= 0:
+            self.matrix_combo.setCurrentIndex(idx_mat)
+
         self.hot_pixel_slider.set_value(cfg.hot_pixel_threshold)
         self.vignette_slider.set_value(cfg.vignette_strength)
         self.wb_r_slider.set_value(cfg.wb_gains[0])
@@ -612,6 +626,7 @@ class MainWindow(QMainWindow):
         m = self._config.mix_matrix
         self._config.mix_matrix = [list(m[2]), list(m[1]), list(m[0])]
         self._config = self._config.clamped()
+        self._sync_controls_from_config()
         self._request_current_frame()
 
     def _reset_grade(self) -> None:
