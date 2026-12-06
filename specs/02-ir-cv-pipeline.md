@@ -25,10 +25,15 @@
 - **Fast Preview (`scale < 1.0`):** `2×2` superpixel binning (`R`, `(Gr+Gb)/2`, `B`) directly producing half-res RGB `(H/2, W/2, 3)`—zero demosaic artifacts and ~4× faster!
 - **Full Resolution (`scale == 1.0`):** Edge-aware / VNG / Malvar-He-Cutler demosaicing (`cv2.demosaicing` with `COLOR_BayerRG2RGB_EA` or `VNG`) on scaled 16-bit input, converted back to `float32`.
 
-### Stage 5 — Custom IR White Balance
+### Stage 5 — IR Filter Adaptation & White Balance
+- **Filter Selection (`ir_filter`):** `"590nm"` | `"720nm"` | `"850nm"` | `"950nm"` (default `"720nm"`):
+  - **`590nm` (Goldie / Super-Color IR):** Full visible-red + NIR color separation; color modes (`channel_mix`, `monochrome`, `false_color_lut`) and full white balance enabled.
+  - **`720nm` (Deep Red + NIR):** Subtle visible edge + strong NIR; full color modes enabled with stronger contrast/dehaze tolerance.
+  - **`850nm` (Pure NIR):** Near-zero visible transmission; adapts toward high-SNR balanced luminance (`mono_weights = (0.25, 0.50, 0.25)` across Bayer photosites) and suppresses chromatic noise while optionally allowing `false_color_lut`.
+  - **`950nm` (Deep Pure NIR — No Color):** Zero visible light and transparent Bayer dyes; **strictly monochrome (no color)**: forces equal-photosite Bayer averaging (`(R + Gr + Gb + B) / 4` -> RGB weights `(0.25, 0.50, 0.25)`), bypasses chromatic white balance / channel mixing / hue / saturation / false-color, and disables color controls in the UI.
 - **Controls:**
-  - `wb_mode`: `"as_shot"` | `"gray_world"` | `"manual"`
-  - `wb_gains`: `(r_gain, g_gain, b_gain)` multipliers (default `(1.0, 1.0, 1.0)` when manual; initialized from `asShotNeutral` inverse when `"as_shot"`; computed per-frame or sampled from neutral ROI for `"gray_world"`).
+  - `wb_mode`: `"as_shot"` | `"gray_world"` | `"manual"` (bypassed when `ir_filter == "950nm"`)
+  - `wb_gains`: `(r_gain, g_gain, b_gain)` multipliers (default `(1.0, 1.0, 1.0)` when manual; initialized from `asShotNeutral` inverse when `"as_shot"`; computed per-frame for `"gray_world"`).
   - `temperature_shift` / `tint_shift`: optional fine adjustment applied cleanly on top of channel gains.
 
 ### Stage 6 — IR False-Color, Channel Mixing & Palettes
@@ -79,6 +84,7 @@ Ship at least 5 curated presets in `presets/`:
 @dataclass
 class GradeConfig:
     version: int = 1
+    ir_filter: Literal["590nm", "720nm", "850nm", "950nm"] = "720nm"
     hot_pixel_threshold: float = 0.15
     vignette_strength: float = 1.0
     wb_mode: Literal["as_shot", "gray_world", "manual"] = "as_shot"

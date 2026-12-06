@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "ir_filter": "590nm",
   "hot_pixel_threshold": 0.15,
   "vignette_strength": 1.0,
   "wb_mode": "gray_world",

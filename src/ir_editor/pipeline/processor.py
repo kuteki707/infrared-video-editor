@@ -180,6 +180,10 @@ def apply_white_balance(
     as_shot_neutral: tuple[float, float, float],
 ) -> np.ndarray:
     """Stage 5: Apply as-shot, gray-world, or manual RGB white-balance gains."""
+    # 950nm has no visible color; avoid amplifying individual Bayer channels via WB gains.
+    if cfg.ir_filter == "950nm":
+        return rgb
+
     if cfg.wb_mode == "as_shot":
         nr, ng, nb = (max(float(v), 1e-4) for v in as_shot_neutral)
         # Scale relative to green neutral so overall luminance stays stable.
@@ -197,15 +201,48 @@ def apply_white_balance(
     return rgb * gains.reshape((1, 1, 3))
 
 
+def _hue_sat_matrix(hue_deg: float, sat: float) -> np.ndarray:
+    """Build a 3x3 linear RGB matrix combining YIQ hue rotation and luma-preserving saturation."""
+    rad = np.deg2rad(hue_deg)
+    c = float(np.cos(rad))
+    s = float(np.sin(rad))
+    # Standard RGB <-> YIQ matrices
+    rgb_to_yiq = np.array(
+        [
+            [0.299, 0.587, 0.114],
+            [0.5959, -0.2746, -0.3213],
+            [0.2115, -0.5227, 0.3112],
+        ],
+        dtype=np.float32,
+    )
+    yiq_to_rgb = np.array(
+        [
+            [1.0, 0.956, 0.619],
+            [1.0, -0.272, -0.647],
+            [1.0, -1.106, 1.703],
+        ],
+        dtype=np.float32,
+    )
+    rot_sat = np.array(
+        [
+            [1.0, 0.0, 0.0],
+            [0.0, sat * c, -sat * s],
+            [0.0, sat * s, sat * c],
+        ],
+        dtype=np.float32,
+    )
+    return (yiq_to_rgb @ rot_sat @ rgb_to_yiq).astype(np.float32)
+
+
 def apply_color_mode(rgb: np.ndarray, cfg: GradeConfig) -> np.ndarray:
-    """Stage 6: Apply IR channel mix + HSV adjustment, monochrome mix, or false-color LUT."""
-    if cfg.color_mode == "monochrome":
-        w = np.array(cfg.mono_weights, dtype=np.float32)
-        w_sum = float(np.sum(np.abs(w)))
-        if w_sum > 1e-6:
-            w = w / w_sum
+    """Stage 6: Apply IR channel mix + hue/saturation, monochrome mix, or false-color LUT."""
+    if cfg.ir_filter == "950nm" or cfg.color_mode == "monochrome":
+        if cfg.ir_filter == "950nm":
+            w = np.array((0.25, 0.50, 0.25), dtype=np.float32)
         else:
-            w = _LUMA_WEIGHTS
+            w = np.array(cfg.mono_weights, dtype=np.float32)
+            w_sum = float(np.sum(np.abs(w)))
+            w = (w / w_sum) if w_sum > 1e-6 else _LUMA_WEIGHTS
         y = np.clip(rgb @ w, 0.0, None)
         return np.repeat(y[:, :, None], 3, axis=2)
 
@@ -218,18 +255,12 @@ def apply_color_mode(rgb: np.ndarray, cfg: GradeConfig) -> np.ndarray:
         lut = get_lut(cfg.lut_name)
         return lut[idx]
 
-    # channel_mix
+    # channel_mix: fuse 3x3 mix_matrix with hue/saturation in a single cv2.transform pass.
     mat = np.asarray(cfg.mix_matrix, dtype=np.float32)
+    if abs(cfg.hue_shift) > 1e-3 or abs(cfg.saturation - 1.0) > 1e-3:
+        mat = _hue_sat_matrix(cfg.hue_shift, cfg.saturation) @ mat
     mixed = cv2.transform(rgb, mat)
     np.maximum(mixed, 0.0, out=mixed)
-
-    if abs(cfg.hue_shift) > 1e-3 or abs(cfg.saturation - 1.0) > 1e-3:
-        clipped = np.clip(mixed, 0.0, 1.0)
-        hsv = cv2.cvtColor(clipped, cv2.COLOR_RGB2HSV)
-        hsv[:, :, 0] = (hsv[:, :, 0] + cfg.hue_shift) % 360.0
-        hsv[:, :, 1] = np.clip(hsv[:, :, 1] * cfg.saturation, 0.0, 1.0)
-        mixed = cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB)
-
     return mixed
 
 
@@ -341,21 +372,33 @@ def apply_dehaze(rgb: np.ndarray, strength: float) -> np.ndarray:
         if (ds_w != w or ds_h != h)
         else trans_small
     )
-    transmission = np.clip(transmission, 0.15, 1.0)[:, :, None]
+    inv_t = (1.0 / np.clip(transmission, 0.15, 1.0))[:, :, None]
+    atmo_vec = atmo.reshape((1, 1, 3))
+    out = img - atmo_vec
+    out *= inv_t
+    out += atmo_vec
+    return np.clip(out, 0.0, 1.0, out=out)
 
-    recovered = (img - atmo.reshape((1, 1, 3))) / transmission + atmo.reshape((1, 1, 3))
-    return np.clip(recovered, 0.0, 1.0)
 
-
-def apply_clahe(rgb: np.ndarray, strength: float) -> np.ndarray:
-    """Stage 8c: Luminance-only CLAHE in CIE Lab space to preserve color ratios."""
+def apply_clahe(rgb: np.ndarray, strength: float, monochrome: bool = False) -> np.ndarray:
+    """Stage 8c: Luminance-only CLAHE (direct on gray when monochrome, else CIE Lab)."""
     if strength <= 0.0:
         return rgb
+    clahe = cv2.createCLAHE(clipLimit=1.0 + 3.5 * strength, tileGridSize=(8, 8))
+    if monochrome:
+        l_u8 = np.clip(rgb[:, :, 0] * 255.0 + 0.5, 0.0, 255.0).astype(np.uint8)
+        l_eq = clahe.apply(l_u8)
+        l_blend = np.clip(
+            l_u8.astype(np.float32) * (1.0 - strength) + l_eq.astype(np.float32) * strength,
+            0.0,
+            255.0,
+        ) / 255.0
+        return np.repeat(l_blend[:, :, None], 3, axis=2)
+
     img_u8 = np.clip(rgb * 255.0 + 0.5, 0.0, 255.0).astype(np.uint8)
     lab = cv2.cvtColor(img_u8, cv2.COLOR_RGB2LAB)
     l_chan, a_chan, b_chan = cv2.split(lab)
 
-    clahe = cv2.createCLAHE(clipLimit=1.0 + 3.5 * strength, tileGridSize=(8, 8))
     l_eq = clahe.apply(l_chan)
     l_blend = np.clip(
         l_chan.astype(np.float32) * (1.0 - strength) + l_eq.astype(np.float32) * strength,
@@ -457,10 +500,14 @@ def process_frame(
     rgb = apply_dehaze(rgb, cfg.dehaze_strength)
     t0 = _tick("dehaze", t0)
 
-    rgb = apply_clahe(rgb, cfg.clahe_strength)
+    is_mono = cfg.ir_filter == "950nm" or cfg.color_mode == "monochrome"
+    rgb = apply_clahe(rgb, cfg.clahe_strength, monochrome=is_mono)
     t0 = _tick("clahe", t0)
 
     rgb = apply_sharpen(rgb, cfg.sharpen_amount)
+    if is_mono:
+        # Guarantee zero channel drift when monochrome/950nm is active.
+        rgb = np.repeat(rgb[:, :, :1], 3, axis=2)
     t0 = _tick("sharpen", t0)
 
     rgb = apply_orientation(rgb, frame.orientation)

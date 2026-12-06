@@ -1,4 +1,4 @@
-"""GradeConfig schema, validation, JSON serialization, and preset helpers."""
+"""GradeConfig schema, IR filter profiles, validation, and preset helpers."""
 
 from __future__ import annotations
 
@@ -9,6 +9,9 @@ from typing import Any, Literal
 
 WBMode = Literal["as_shot", "gray_world", "manual"]
 ColorMode = Literal["channel_mix", "monochrome", "false_color_lut"]
+IRFilter = Literal["590nm", "720nm", "850nm", "950nm"]
+
+AVAILABLE_IR_FILTERS: tuple[IRFilter, ...] = ("590nm", "720nm", "850nm", "950nm")
 
 _DEFAULT_IDENTITY_MATRIX = [
     [1.0, 0.0, 0.0],
@@ -17,6 +20,103 @@ _DEFAULT_IDENTITY_MATRIX = [
 ]
 
 BUILTIN_PRESETS_DIR = Path(__file__).resolve().parent.parent.parent.parent / "presets"
+
+
+@dataclass(frozen=True)
+class IRFilterProfile:
+    """Physical passband profile and adaptation defaults for an IR cut-on filter."""
+
+    name: IRFilter
+    label: str
+    has_color: bool
+    strict_monochrome: bool
+    default_color_mode: ColorMode
+    default_wb_mode: WBMode
+    default_mix_matrix: tuple[tuple[float, float, float], ...]
+    default_mono_weights: tuple[float, float, float]
+    default_saturation: float
+    default_dehaze_strength: float
+    default_clahe_strength: float
+
+
+IR_FILTER_PROFILES: dict[IRFilter, IRFilterProfile] = {
+    "590nm": IRFilterProfile(
+        name="590nm",
+        label="590nm (Super-Color IR)",
+        has_color=True,
+        strict_monochrome=False,
+        default_color_mode="channel_mix",
+        default_wb_mode="gray_world",
+        default_mix_matrix=(
+            (0.10, -0.20, 1.30),
+            (0.05, 0.95, 0.05),
+            (1.15, -0.15, 0.05),
+        ),
+        default_mono_weights=(0.55, 0.30, 0.15),
+        default_saturation=1.30,
+        default_dehaze_strength=0.20,
+        default_clahe_strength=0.20,
+    ),
+    "720nm": IRFilterProfile(
+        name="720nm",
+        label="720nm (Standard Deep Red + NIR)",
+        has_color=True,
+        strict_monochrome=False,
+        default_color_mode="channel_mix",
+        default_wb_mode="as_shot",
+        default_mix_matrix=(
+            (0.0, 0.0, 1.0),
+            (0.0, 1.0, 0.0),
+            (1.0, 0.0, 0.0),
+        ),
+        default_mono_weights=(0.45, 0.35, 0.20),
+        default_saturation=1.20,
+        default_dehaze_strength=0.25,
+        default_clahe_strength=0.30,
+    ),
+    "850nm": IRFilterProfile(
+        name="850nm",
+        label="850nm (Pure NIR — High Contrast B&W)",
+        has_color=False,
+        strict_monochrome=False,
+        default_color_mode="monochrome",
+        default_wb_mode="manual",
+        default_mix_matrix=(
+            (1.0, 0.0, 0.0),
+            (0.0, 1.0, 0.0),
+            (0.0, 0.0, 1.0),
+        ),
+        default_mono_weights=(0.25, 0.50, 0.25),
+        default_saturation=1.0,
+        default_dehaze_strength=0.25,
+        default_clahe_strength=0.40,
+    ),
+    "950nm": IRFilterProfile(
+        name="950nm",
+        label="950nm (Deep Pure NIR — Monochrome Only)",
+        has_color=False,
+        strict_monochrome=True,
+        default_color_mode="monochrome",
+        default_wb_mode="manual",
+        default_mix_matrix=(
+            (1.0, 0.0, 0.0),
+            (0.0, 1.0, 0.0),
+            (0.0, 0.0, 1.0),
+        ),
+        default_mono_weights=(0.25, 0.50, 0.25),
+        default_saturation=0.0,
+        default_dehaze_strength=0.30,
+        default_clahe_strength=0.50,
+    ),
+}
+
+
+def get_ir_filter_profile(ir_filter: str) -> IRFilterProfile:
+    """Return the IRFilterProfile for a filter key, defaulting to 720nm."""
+    key = ir_filter.strip().lower()
+    if key in IR_FILTER_PROFILES:
+        return IR_FILTER_PROFILES[key]  # type: ignore[index]
+    return IR_FILTER_PROFILES["720nm"]
 
 
 def _clamp(val: float, lo: float, hi: float) -> float:
@@ -28,6 +128,7 @@ class GradeConfig:
     """Non-destructive configuration for the 9-stage IR Computer Vision pipeline."""
 
     version: int = 1
+    ir_filter: IRFilter = "720nm"
     hot_pixel_threshold: float = 0.15
     vignette_strength: float = 1.0
     wb_mode: WBMode = "as_shot"
@@ -50,7 +151,10 @@ class GradeConfig:
     sharpen_amount: float = 0.0
 
     def clamped(self) -> GradeConfig:
-        """Return a copy with all numeric fields clamped to valid spec bounds."""
+        """Return a copy with all numeric fields clamped and filter invariants enforced."""
+        ir_filter: IRFilter = (
+            self.ir_filter if self.ir_filter in AVAILABLE_IR_FILTERS else "720nm"
+        )
         wb_mode: WBMode = self.wb_mode if self.wb_mode in ("as_shot", "gray_world", "manual") else "as_shot"
         color_mode: ColorMode = (
             self.color_mode
@@ -67,8 +171,25 @@ class GradeConfig:
             while len(row) < 3:
                 row.append(_DEFAULT_IDENTITY_MATRIX[i][len(row)])
 
+        mono_weights = (
+            _clamp(self.mono_weights[0], 0.0, 2.0),
+            _clamp(self.mono_weights[1], 0.0, 2.0),
+            _clamp(self.mono_weights[2], 0.0, 2.0),
+        )
+        hue_shift = _clamp(self.hue_shift, -180.0, 180.0)
+        saturation = _clamp(self.saturation, 0.0, 2.0)
+
+        # 950nm passes zero visible light and Bayer dyes are transparent -> strictly monochrome.
+        if ir_filter == "950nm":
+            color_mode = "monochrome"
+            wb_mode = "manual"
+            mono_weights = (0.25, 0.50, 0.25)
+            hue_shift = 0.0
+            saturation = 0.0
+
         return GradeConfig(
             version=int(self.version),
+            ir_filter=ir_filter,
             hot_pixel_threshold=_clamp(self.hot_pixel_threshold, 0.0, 1.0),
             vignette_strength=_clamp(self.vignette_strength, 0.0, 1.5),
             wb_mode=wb_mode,
@@ -79,14 +200,10 @@ class GradeConfig:
             ),
             color_mode=color_mode,
             mix_matrix=matrix,
-            mono_weights=(
-                _clamp(self.mono_weights[0], 0.0, 2.0),
-                _clamp(self.mono_weights[1], 0.0, 2.0),
-                _clamp(self.mono_weights[2], 0.0, 2.0),
-            ),
+            mono_weights=mono_weights,
             lut_name=str(self.lut_name),
-            hue_shift=_clamp(self.hue_shift, -180.0, 180.0),
-            saturation=_clamp(self.saturation, 0.0, 2.0),
+            hue_shift=hue_shift,
+            saturation=saturation,
             denoise_spatial=_clamp(self.denoise_spatial, 0.0, 1.0),
             denoise_temporal=_clamp(self.denoise_temporal, 0.0, 1.0),
             exposure_ev=_clamp(self.exposure_ev, -4.0, 4.0),
@@ -96,6 +213,32 @@ class GradeConfig:
             clahe_strength=_clamp(self.clahe_strength, 0.0, 1.0),
             sharpen_amount=_clamp(self.sharpen_amount, 0.0, 2.0),
         )
+
+    def adapted_for_filter(self, ir_filter: IRFilter) -> GradeConfig:
+        """Return a new GradeConfig adapted to the selected IR filter passband."""
+        prof = get_ir_filter_profile(ir_filter)
+        return GradeConfig(
+            version=self.version,
+            ir_filter=prof.name,
+            hot_pixel_threshold=self.hot_pixel_threshold,
+            vignette_strength=self.vignette_strength,
+            wb_mode=prof.default_wb_mode,
+            wb_gains=(1.0, 1.0, 1.0) if prof.strict_monochrome else self.wb_gains,
+            color_mode=prof.default_color_mode,
+            mix_matrix=[list(r) for r in prof.default_mix_matrix],
+            mono_weights=prof.default_mono_weights,
+            lut_name=self.lut_name,
+            hue_shift=0.0 if prof.strict_monochrome else self.hue_shift,
+            saturation=prof.default_saturation,
+            denoise_spatial=self.denoise_spatial,
+            denoise_temporal=self.denoise_temporal,
+            exposure_ev=self.exposure_ev,
+            highlights=self.highlights,
+            shadows=self.shadows,
+            dehaze_strength=prof.default_dehaze_strength,
+            clahe_strength=prof.default_clahe_strength,
+            sharpen_amount=self.sharpen_amount,
+        ).clamped()
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to a JSON-serializable dictionary."""
@@ -113,6 +256,7 @@ class GradeConfig:
         matrix_raw = data.get("mix_matrix", defaults.mix_matrix)
         return cls(
             version=int(data.get("version", defaults.version)),
+            ir_filter=data.get("ir_filter", defaults.ir_filter),
             hot_pixel_threshold=float(data.get("hot_pixel_threshold", defaults.hot_pixel_threshold)),
             vignette_strength=float(data.get("vignette_strength", defaults.vignette_strength)),
             wb_mode=data.get("wb_mode", defaults.wb_mode),

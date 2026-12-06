@@ -10,7 +10,13 @@ from pathlib import Path
 import cv2
 
 from ir_editor.decoder import McrawClip
-from ir_editor.pipeline import GradeConfig, list_builtin_presets, load_preset, process_frame
+from ir_editor.pipeline import (
+    AVAILABLE_IR_FILTERS,
+    GradeConfig,
+    list_builtin_presets,
+    load_preset,
+    process_frame,
+)
 
 
 def _cmd_inspect(args: argparse.Namespace) -> int:
@@ -55,6 +61,10 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
 
 def _cmd_render_frame(args: argparse.Namespace) -> int:
     cfg = load_preset(args.preset) if args.preset else GradeConfig()
+    if args.ir_filter:
+        cfg = cfg.adapted_for_filter(args.ir_filter) if not args.preset else GradeConfig.from_dict(
+            {**cfg.to_dict(), "ir_filter": args.ir_filter}
+        )
     with McrawClip(args.input) as clip:
         frame_idx = int(args.frame)
         raw = clip.get_frame(frame_idx)
@@ -109,6 +119,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=str,
         default=None,
         help=f"Path to .irgrade.json or built-in preset ({builtin_names})",
+    )
+    render_parser.add_argument(
+        "--ir-filter",
+        choices=AVAILABLE_IR_FILTERS,
+        default=None,
+        help="Adapt pipeline to IR filter wavelength (590nm, 720nm, 850nm, 950nm)",
     )
     render_parser.add_argument("--scale", type=float, default=1.0, help="Preview scale (e.g. 0.5 or 1.0)")
     render_parser.add_argument("--out", type=Path, required=True, help="Output PNG path")

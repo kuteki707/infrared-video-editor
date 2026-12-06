@@ -11,9 +11,11 @@ import pytest
 from ir_editor.cli import main as cli_main
 from ir_editor.decoder import McrawClip, RawFrame
 from ir_editor.pipeline import (
+    AVAILABLE_IR_FILTERS,
     AVAILABLE_LUTS,
     GradeConfig,
     compute_histogram,
+    get_ir_filter_profile,
     get_lut,
     list_builtin_presets,
     load_preset,
@@ -252,3 +254,64 @@ def test_cli_render_frame(tmp_path: Path) -> None:
     img = cv2.imread(str(out_png))
     assert img is not None
     assert img.shape == (972, 1296, 3)
+
+
+def test_ir_filter_profiles_and_950nm_no_color() -> None:
+    assert AVAILABLE_IR_FILTERS == ("590nm", "720nm", "850nm", "950nm")
+    assert get_ir_filter_profile("590nm").has_color is True
+    assert get_ir_filter_profile("720nm").has_color is True
+    assert get_ir_filter_profile("850nm").has_color is False
+    assert get_ir_filter_profile("950nm").strict_monochrome is True
+
+    # Strongly colored synthetic Bayer input (R >> G >> B) with aggressive color settings:
+    # 950nm must still output strictly neutral grayscale (R == G == B everywhere).
+    frame = _make_synthetic_frame(fill_r=850, fill_g=350, fill_b=120)
+    cfg = GradeConfig(
+        ir_filter="950nm",
+        color_mode="channel_mix",
+        mix_matrix=[[0.0, 0.0, 2.0], [0.0, 1.0, 0.0], [2.0, 0.0, 0.0]],
+        hue_shift=90.0,
+        saturation=1.8,
+        clahe_strength=0.5,
+        sharpen_amount=0.6,
+    )
+    clamped = cfg.clamped()
+    assert clamped.color_mode == "monochrome"
+    assert clamped.saturation == 0.0
+    assert clamped.hue_shift == 0.0
+
+    out = process_frame(frame, cfg, scale=0.5)
+    assert np.array_equal(out.rgb_u8[:, :, 0], out.rgb_u8[:, :, 1])
+    assert np.array_equal(out.rgb_u8[:, :, 1], out.rgb_u8[:, :, 2])
+
+    adapted_590 = GradeConfig().adapted_for_filter("590nm")
+    assert adapted_590.ir_filter == "590nm"
+    assert adapted_590.color_mode == "channel_mix"
+    adapted_950 = adapted_590.adapted_for_filter("950nm")
+    assert adapted_950.color_mode == "monochrome"
+    assert adapted_950.saturation == 0.0
+
+
+@pytest.mark.skipif(not SAMPLE_CLIP.is_file(), reason="Sample .mcraw clip not present")
+def test_cli_render_frame_950nm_no_color(tmp_path: Path) -> None:
+    out_png = tmp_path / "frame0_950nm.png"
+    rc = cli_main(
+        [
+            "render-frame",
+            str(SAMPLE_CLIP),
+            "--frame",
+            "0",
+            "--ir-filter",
+            "950nm",
+            "--scale",
+            "0.5",
+            "--out",
+            str(out_png),
+        ]
+    )
+    assert rc == 0
+    img = cv2.imread(str(out_png))
+    assert img is not None
+    assert np.array_equal(img[:, :, 0], img[:, :, 1])
+    assert np.array_equal(img[:, :, 1], img[:, :, 2])
+
