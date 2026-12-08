@@ -35,7 +35,7 @@ def launch_gui(initial_clip: Path | None = None) -> int:
     _apply_dark_palette(app)  # type: ignore[arg-type]
 
     win = MainWindow(initial_clip=initial_clip)
-    win.show()
+    win.showMaximized()
     if owns_app:
         return int(app.exec())
     return 0
