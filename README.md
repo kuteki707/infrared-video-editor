@@ -9,6 +9,7 @@ See `specs/` for the architecture and milestone contracts:
 - [02-ir-cv-pipeline.md](specs/02-ir-cv-pipeline.md) — Non-destructive 9-stage IR Computer Vision pipeline
 - [03-editor-ui-and-export.md](specs/03-editor-ui-and-export.md) — PySide6 GUI, FFmpeg MP4 export & CLI
 - [04-testing-and-verification.md](specs/04-testing-and-verification.md) — Test pyramid & benchmarks
+- [technical_report.md](docs/technical_report.md) — Architecture diagrams, CV pipeline breakdown, IR filter physics & presentation guide
 
 ## Features
 - **Fast Native `.mcraw` Decoding:** C++17 `pybind11` wrapper around `motioncam-decoder` with random-access frame indexing, LRU frame cache, and 48 kHz stereo PCM audio extraction.
