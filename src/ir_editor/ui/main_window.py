@@ -304,7 +304,7 @@ class MainWindow(QMainWindow):
         self.lut_combo = QComboBox()
         for lname in AVAILABLE_LUTS:
             self.lut_combo.addItem(lname.title(), lname)
-        self.lut_combo.currentIndexChanged.connect(self._on_control_edited)
+        self.lut_combo.currentIndexChanged.connect(self._on_lut_changed)
         lut_row.addWidget(self.lut_combo, 1)
         col_layout.addLayout(lut_row)
 
@@ -583,7 +583,7 @@ class MainWindow(QMainWindow):
         self.rb_swap_btn.setEnabled(color_enabled and mode == "channel_mix")
         self.hue_slider.setEnabled(color_enabled and mode == "channel_mix")
         self.sat_slider.setEnabled(color_enabled and mode == "channel_mix")
-        self.lut_combo.setEnabled(color_enabled and mode == "false_color_lut")
+        self.lut_combo.setEnabled(color_enabled)
 
     def _read_controls_to_config(self) -> GradeConfig:
         return GradeConfig(
@@ -615,6 +615,17 @@ class MainWindow(QMainWindow):
         self._config = self._read_controls_to_config()
         self._apply_filter_ui_constraints()
         self._request_current_frame()
+
+    def _on_lut_changed(self) -> None:
+        if self._syncing_controls:
+            return
+        # Selecting a LUT palette automatically activates False-Color LUT mode.
+        idx_cm = self.color_mode_combo.findData("false_color_lut")
+        if idx_cm >= 0 and self.color_mode_combo.currentData() != "false_color_lut":
+            self._syncing_controls = True
+            self.color_mode_combo.setCurrentIndex(idx_cm)
+            self._syncing_controls = False
+        self._on_control_edited()
 
     def _on_ir_filter_changed(self) -> None:
         if self._syncing_controls:

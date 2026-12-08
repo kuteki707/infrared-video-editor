@@ -78,6 +78,15 @@ def test_gui_offscreen_smoke_presets_filters_split_and_trims() -> None:
         assert win._config.ir_filter == "720nm"
         assert win.ir_filter_combo.currentData() == "720nm"
 
+        # LUT Palette must be selectable directly and auto-switch Color Mode to false_color_lut
+        assert win.lut_combo.isEnabled()
+        idx_inf = win.lut_combo.findData("inferno")
+        assert idx_inf >= 0
+        win.lut_combo.setCurrentIndex(idx_inf)
+        _pump_events(app, lambda: not win._render_in_flight)
+        assert win._config.color_mode == "false_color_lut"
+        assert win._config.lut_name == "inferno"
+
         # Cycle through all built-in presets
         for pname in list_builtin_presets():
             idx = win.preset_combo.findData(pname)
