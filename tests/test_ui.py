@@ -66,6 +66,18 @@ def test_gui_offscreen_smoke_presets_filters_split_and_trims() -> None:
         assert win.histogram_widget._hist is not None
         assert win._config.ir_filter == "590nm"
 
+        # Selecting a preset must preserve the active physical IR filter (e.g. 720nm -> aerochrome keeps 720nm)
+        idx_720 = win.ir_filter_combo.findData("720nm")
+        assert idx_720 >= 0
+        win.ir_filter_combo.setCurrentIndex(idx_720)
+        _pump_events(app, lambda: not win._render_in_flight)
+        idx_aero = win.preset_combo.findData("aerochrome_foliage")
+        assert idx_aero >= 0
+        win.preset_combo.setCurrentIndex(idx_aero)
+        _pump_events(app, lambda: not win._render_in_flight)
+        assert win._config.ir_filter == "720nm"
+        assert win.ir_filter_combo.currentData() == "720nm"
+
         # Cycle through all built-in presets
         for pname in list_builtin_presets():
             idx = win.preset_combo.findData(pname)

@@ -624,15 +624,21 @@ class MainWindow(QMainWindow):
         self._sync_controls_from_config()
         self._request_current_frame()
 
+    def _apply_preset_config(self, preset_cfg: GradeConfig) -> None:
+        # Presets define look adjustments; keep the clip's physical IR filter intact.
+        self._config = GradeConfig.from_dict(
+            {**preset_cfg.to_dict(), "ir_filter": self._config.ir_filter}
+        )
+        self._sync_controls_from_config()
+        self._request_current_frame()
+
     def _on_preset_selected(self) -> None:
         if self._syncing_controls:
             return
         pname = self.preset_combo.currentData()
         if not pname:
             return
-        self._config = load_preset(pname)
-        self._sync_controls_from_config()
-        self._request_current_frame()
+        self._apply_preset_config(load_preset(pname))
 
     def _on_matrix_preset_changed(self) -> None:
         if self._syncing_controls:
@@ -726,9 +732,7 @@ class MainWindow(QMainWindow):
         )
         if path:
             try:
-                self._config = GradeConfig.load_json(path)
-                self._sync_controls_from_config()
-                self._request_current_frame()
+                self._apply_preset_config(GradeConfig.load_json(path))
             except Exception as exc:
                 QMessageBox.critical(self, "Load Preset Failed", str(exc))
 

@@ -67,9 +67,9 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
 
 def _resolve_grade(preset: str | None, ir_filter: str | None, input_path: Path | None = None) -> GradeConfig:
     cfg = load_preset(preset) if preset else GradeConfig()
-    effective_filter = ir_filter
-    if effective_filter is None and preset is None and input_path is not None:
-        effective_filter = infer_ir_filter_from_path(input_path)
+    effective_filter = ir_filter or (
+        infer_ir_filter_from_path(input_path) if input_path is not None else None
+    )
 
     if effective_filter:
         if preset:
