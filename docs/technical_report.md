@@ -128,13 +128,3 @@ xychart-beta
 > **Legend:** Bars show `scale=0.5` preview timings (`1296×972`) and the line shows `scale=1.0` full-resolution timings (`2592×1944`).
 
 ---
-
-## 6. Presentation Slide Outline (7 Slides)
-
-1. **Problem & Motivation:** Standard video editors cannot open `.mcraw` sensor containers or preserve linear near-IR dynamic range; goal is a spec-driven, CPU-first interactive IR editor.
-2. **Dataset & Container Challenge:** 1–2.3 GB MotionCam v3 `.mcraw` clips (`2592×1944` 10-bit RGGB + `17×13` lens-shading maps + 48 kHz audio); solved via C++ tail-index seeking (`0.74 ms` open) + 16-frame LRU cache.
-3. **System Architecture:** Clean separation across `decoder`, `pipeline`, `export`, `ui`, and `cli` using background `RenderWorker` (latest-request-wins) and `ExportWorker` threads.
-4. **9-Stage IR CV Pipeline:** Walk through RAW-domain calibration (black level, per-plane median hot-pixel repair, lens shading) → dual-res demosaic → linear-light color/denoising/dehaze/CLAHE → sRGB LUT encode.
-5. **IR Filter Physics (`590nm`–`950nm`):** Show sky vs. vegetation channel ratios on the OnePlus 8 Pro sensor, how `(B - R)` matrix amplification creates Kodak Aerochrome foliage, and why `950nm` enforces monochrome.
-6. **Live Demo / UI & CLI:** Showcase Before/After split-view, live histogram, folder-inherited filter detection, trim markers, and `ir-editor export` + `ffprobe` verification.
-7. **Evaluation & Benchmarks:** Present the 28-test verification suite and 2.3 GB clip CPU benchmark numbers (`221 fps` decode, `86.7 ms` preview, `43.2 s` for 100-frame full-res MP4 export).
