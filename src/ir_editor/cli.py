@@ -72,6 +72,10 @@ def _resolve_grade(preset: str | None, ir_filter: str | None, input_path: Path |
     if preset:
         cfg = load_preset(preset)
         if effective_filter:
+            if not cfg.is_compatible_with_filter(effective_filter):  # type: ignore[arg-type]
+                raise ValueError(
+                    f"Preset '{preset}' is not compatible with {effective_filter} IR filter."
+                )
             cfg = cfg.for_ir_filter(effective_filter)  # type: ignore[arg-type]
         return cfg
 

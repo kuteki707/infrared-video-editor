@@ -126,6 +126,15 @@ def test_preset_adapts_to_active_ir_filter() -> None:
     assert bw.for_ir_filter("850nm").mono_weights == (0.25, 0.50, 0.25)
     assert bw.for_ir_filter("950nm").mono_weights == (0.25, 0.50, 0.25)
 
+    p590 = set(list_builtin_presets(ir_filter="590nm").keys())
+    p720 = set(list_builtin_presets(ir_filter="720nm").keys())
+    p850 = set(list_builtin_presets(ir_filter="850nm").keys())
+    p950 = set(list_builtin_presets(ir_filter="950nm").keys())
+    assert "aerochrome_foliage" in p590 and "aerochrome_foliage" in p720
+    assert "aerochrome_foliage" not in p850 and "ironbow_false_color" in p850
+    assert "aerochrome_foliage" not in p950 and "ironbow_false_color" not in p950
+    assert {"bw_high_contrast", "clean_night_ir", "raw_linear_neutral"}.issubset(p950)
+
 
 def test_normalization_and_demosaic_channel_order() -> None:
     # Pure red signal in RGGB Bayer -> R must dominate in both preview and full-res demosaic.

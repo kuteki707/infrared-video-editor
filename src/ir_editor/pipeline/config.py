@@ -254,10 +254,8 @@ class GradeConfig:
             sharpen_amount=self.sharpen_amount,
         ).clamped()
 
-    def for_ir_filter(self, ir_filter: IRFilter) -> GradeConfig:
-        """Adapt this preset/look to fit a specific physical IR filter wavelength."""
-        prof = get_ir_filter_profile(ir_filter)
-        is_neutral = (
+    def _is_neutral_baseline(self) -> bool:
+        return (
             self.hot_pixel_threshold == 0.0
             and self.exposure_ev == 0.0
             and self.dehaze_strength == 0.0
@@ -265,6 +263,34 @@ class GradeConfig:
             and self.color_mode == "channel_mix"
             and self.mix_matrix == _DEFAULT_IDENTITY_MATRIX
         )
+
+    def _has_spectral_color_grade(self) -> bool:
+        """True when this preset depends on RGB/visible-edge color separation."""
+        if self.color_mode != "channel_mix":
+            return False
+        return (
+            self.mix_matrix != _DEFAULT_IDENTITY_MATRIX
+            or abs(self.hue_shift) > 1e-3
+            or self.saturation > 1.0 + 1e-3
+        )
+
+    def is_compatible_with_filter(self, ir_filter: IRFilter) -> bool:
+        """Return whether applying this preset physically makes sense for ir_filter."""
+        prof = get_ir_filter_profile(ir_filter)
+        if prof.strict_monochrome:
+            # 950nm has zero color: disallow color-separation presets and color LUTs.
+            if self.color_mode == "false_color_lut" or self._has_spectral_color_grade():
+                return False
+            return True
+        if not prof.has_color and self._has_spectral_color_grade():
+            # 850nm has no visible color separation: disallow Aerochrome / channel-mix color looks.
+            return False
+        return True
+
+    def for_ir_filter(self, ir_filter: IRFilter) -> GradeConfig:
+        """Adapt this preset/look to fit a specific physical IR filter wavelength."""
+        prof = get_ir_filter_profile(ir_filter)
+        is_neutral = self._is_neutral_baseline()
 
         color_mode = self.color_mode
         mono_weights = self.mono_weights
@@ -382,14 +408,24 @@ class GradeConfig:
         return cls.from_dict(data)
 
 
-def list_builtin_presets(presets_dir: Path | None = None) -> dict[str, Path]:
-    """Return mapping of preset stem -> Path for built-in .irgrade.json presets."""
+def list_builtin_presets(
+    presets_dir: Path | None = None,
+    ir_filter: IRFilter | None = None,
+) -> dict[str, Path]:
+    """Return mapping of preset stem -> Path, optionally filtered for ir_filter compatibility."""
     root = presets_dir or BUILTIN_PRESETS_DIR
     if not root.is_dir():
         return {}
     out: dict[str, Path] = {}
     for p in sorted(root.glob("*.irgrade.json")):
         name = p.name.removesuffix(".irgrade.json")
+        if ir_filter is not None:
+            try:
+                cfg = GradeConfig.load_json(p)
+            except Exception:
+                continue
+            if not cfg.is_compatible_with_filter(ir_filter):
+                continue
         out[name] = p
     return out
 

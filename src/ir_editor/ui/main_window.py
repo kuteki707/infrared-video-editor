@@ -584,6 +584,19 @@ class MainWindow(QMainWindow):
         self.hue_slider.setEnabled(color_enabled and mode == "channel_mix")
         self.sat_slider.setEnabled(color_enabled and mode == "channel_mix")
         self.lut_combo.setEnabled(color_enabled)
+        self._refresh_preset_combo()
+
+    def _refresh_preset_combo(self) -> None:
+        """Show only built-in presets compatible with the active IR filter."""
+        prev = self.preset_combo.currentData()
+        was_blocked = self.preset_combo.blockSignals(True)
+        self.preset_combo.clear()
+        self.preset_combo.addItem("-- Custom --", "")
+        for pname in list_builtin_presets(ir_filter=self._config.ir_filter):
+            self.preset_combo.addItem(pname, pname)
+        idx = self.preset_combo.findData(prev) if prev else 0
+        self.preset_combo.setCurrentIndex(idx if idx >= 0 else 0)
+        self.preset_combo.blockSignals(was_blocked)
 
     def _read_controls_to_config(self) -> GradeConfig:
         return GradeConfig(
@@ -636,6 +649,13 @@ class MainWindow(QMainWindow):
         self._request_current_frame()
 
     def _apply_preset_config(self, preset_cfg: GradeConfig) -> None:
+        if not preset_cfg.is_compatible_with_filter(self._config.ir_filter):
+            QMessageBox.information(
+                self,
+                "Incompatible Preset",
+                f"This preset requires color capabilities not available on {self._config.ir_filter}.",
+            )
+            return
         # Presets are filter-agnostic looks; adapt them to the clip's active IR filter.
         self._config = preset_cfg.for_ir_filter(self._config.ir_filter)
         self._sync_controls_from_config()

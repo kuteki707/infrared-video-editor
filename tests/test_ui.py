@@ -109,6 +109,10 @@ def test_gui_offscreen_smoke_presets_filters_split_and_trims() -> None:
         assert not win.rb_swap_btn.isEnabled()
         assert not win.matrix_combo.isEnabled()
         assert not win.lut_combo.isEnabled()
+        assert win.preset_combo.findData("aerochrome_foliage") == -1
+        assert win.preset_combo.findData("ironbow_false_color") == -1
+        assert win.preset_combo.findData("bw_high_contrast") >= 0
+        assert win.preset_combo.findData("clean_night_ir") >= 0
 
         # Verify displayed QImage pixel is strictly gray at 950nm
         qimg = win.viewport._after_img
@@ -151,6 +155,8 @@ def test_gui_offscreen_smoke_presets_filters_split_and_trims() -> None:
             assert win._config.ir_filter == "950nm"
             assert win._config.color_mode == "monochrome"
             assert not win.color_mode_combo.isEnabled()
+            assert win.preset_combo.findData("aerochrome_foliage") == -1
+            assert win.preset_combo.findData("bw_high_contrast") >= 0
     finally:
         win.close()
         app.processEvents()
