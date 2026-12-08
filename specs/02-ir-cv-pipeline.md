@@ -47,7 +47,7 @@ Supports three render modes controlled by `color_mode`:
 2. **`"monochrome"` (Classic 720nm/850nm B&W IR):**
    - Weighted luminance mix `Y = w_r*R + w_g*G + w_b*B` (normalized to sum `1.0`, e.g., `(0.5, 0.35, 0.15)` or R-channel dominant) replicated to 3 channels.
 3. **`"false_color_lut"` (Thermal-Style Pseudocolor):**
-   - Compute scalar IR intensity `Y`, apply optional contrast stretch, and map through built-in 256-entry colormaps (`"inferno"`, `"ironbow"`, `"viridis"`, `"plasma"`, `"hot"`).
+   - Collapses to scalar IR intensity through Stages 7–9a (denoising, tone mapping, dehazing, Lab-free grayscale CLAHE, sharpening) and maps the final sRGB-scaled `[0..255]` intensity directly through built-in 256-entry sRGB colormaps (`"inferno"`, `"ironbow"`, `"viridis"`, `"plasma"`, `"hot"`) without double-gamma distortion.
 
 ### Stage 7 — Spatial & Temporal Denoising
 - **Spatial Denoising (`denoise_spatial` `[0.0, 1.0]`):**

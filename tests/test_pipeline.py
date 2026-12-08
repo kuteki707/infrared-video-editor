@@ -272,6 +272,21 @@ def test_real_mcraw_presets_and_preview_latency() -> None:
         assert not np.array_equal(hists["raw_linear_neutral"], hists["ironbow_false_color"])
 
 
+def test_false_color_lut_no_double_gamma() -> None:
+    # A flat frame processed in false_color_lut mode must match the exact sRGB LUT entry
+    # for its sRGB luminance without double-gamma shifting.
+    frame = _make_synthetic_frame(fill_r=300, fill_g=300, fill_b=300)
+    mono_cfg = GradeConfig(wb_mode="manual", color_mode="monochrome", hot_pixel_threshold=0.0)
+    lut_cfg = GradeConfig(wb_mode="manual", color_mode="false_color_lut", lut_name="ironbow", hot_pixel_threshold=0.0)
+
+    mono_out = process_frame(frame, mono_cfg, scale=0.5)
+    lut_out = process_frame(frame, lut_cfg, scale=0.5)
+
+    gray_idx = int(mono_out.rgb_u8[8, 8, 0])
+    expected_rgb = np.clip(get_lut("ironbow")[gray_idx] * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    assert np.array_equal(lut_out.rgb_u8[8, 8], expected_rgb)
+
+
 @pytest.mark.skipif(not SAMPLE_CLIP.is_file(), reason="Sample .mcraw clip not present")
 def test_cli_render_frame(tmp_path: Path) -> None:
     out_png = tmp_path / "frame0.png"

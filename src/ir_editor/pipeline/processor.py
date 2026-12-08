@@ -235,25 +235,18 @@ def _hue_sat_matrix(hue_deg: float, sat: float) -> np.ndarray:
 
 
 def apply_color_mode(rgb: np.ndarray, cfg: GradeConfig) -> np.ndarray:
-    """Stage 6: Apply IR channel mix + hue/saturation, monochrome mix, or false-color LUT."""
-    if cfg.ir_filter == "950nm" or cfg.color_mode == "monochrome":
+    """Stage 6: Apply IR channel mix + hue/saturation, or collapse to IR luminance."""
+    if cfg.ir_filter == "950nm" or cfg.color_mode in ("monochrome", "false_color_lut"):
         if cfg.ir_filter == "950nm":
             w = np.array((0.25, 0.50, 0.25), dtype=np.float32)
         else:
             w = np.array(cfg.mono_weights, dtype=np.float32)
             w_sum = float(np.sum(np.abs(w)))
             w = (w / w_sum) if w_sum > 1e-6 else _LUMA_WEIGHTS
+        # For false_color_lut, keep linear scalar intensity through denoise/tone/dehaze/CLAHE
+        # and apply the sRGB display LUT once at final encoding to avoid double-gamma distortion.
         y = np.clip(rgb @ w, 0.0, None)
         return np.repeat(y[:, :, None], 3, axis=2)
-
-    if cfg.color_mode == "false_color_lut":
-        w = np.array(cfg.mono_weights, dtype=np.float32)
-        w_sum = float(np.sum(np.abs(w)))
-        w = (w / w_sum) if w_sum > 1e-6 else _LUMA_WEIGHTS
-        y = np.clip(rgb @ w, 0.0, 1.0)
-        idx = np.clip((y * 255.0 + 0.5).astype(np.uint8), 0, 255)
-        lut = get_lut(cfg.lut_name)
-        return lut[idx]
 
     # channel_mix: fuse 3x3 mix_matrix with hue/saturation in a single cv2.transform pass.
     mat = np.asarray(cfg.mix_matrix, dtype=np.float32)
@@ -500,18 +493,21 @@ def process_frame(
     rgb = apply_dehaze(rgb, cfg.dehaze_strength)
     t0 = _tick("dehaze", t0)
 
-    is_mono = cfg.ir_filter == "950nm" or cfg.color_mode == "monochrome"
+    is_mono = cfg.ir_filter == "950nm" or cfg.color_mode in ("monochrome", "false_color_lut")
     rgb = apply_clahe(rgb, cfg.clahe_strength, monochrome=is_mono)
     t0 = _tick("clahe", t0)
 
     rgb = apply_sharpen(rgb, cfg.sharpen_amount)
     if is_mono:
-        # Guarantee zero channel drift when monochrome/950nm is active.
+        # Guarantee zero channel drift when monochrome/950nm/LUT intensity is active.
         rgb = np.repeat(rgb[:, :, :1], 3, axis=2)
     t0 = _tick("sharpen", t0)
 
     rgb = apply_orientation(rgb, frame.orientation)
     rgb_u8 = linear_to_srgb_u8(rgb)
+    if cfg.ir_filter != "950nm" and cfg.color_mode == "false_color_lut":
+        lut_u8 = np.clip(get_lut(cfg.lut_name) * 255.0 + 0.5, 0.0, 255.0).astype(np.uint8)
+        rgb_u8 = lut_u8[rgb_u8[:, :, 0]]
     _tick("encode", t0)
 
     total_ms = (time.perf_counter() - t_start) * 1000.0
