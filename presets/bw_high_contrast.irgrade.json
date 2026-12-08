@@ -10,7 +10,7 @@
     [0.0, 1.0, 0.0],
     [0.0, 0.0, 1.0]
   ],
-  "mono_weights": [0.65, 0.25, 0.1],
+  "mono_weights": [0.55, 0.3, 0.15],
   "lut_name": "ironbow",
   "hue_shift": 0.0,
   "saturation": 1.0,

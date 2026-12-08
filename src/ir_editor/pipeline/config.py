@@ -254,11 +254,85 @@ class GradeConfig:
             sharpen_amount=self.sharpen_amount,
         ).clamped()
 
-    def to_dict(self) -> dict[str, Any]:
+    def for_ir_filter(self, ir_filter: IRFilter) -> GradeConfig:
+        """Adapt this preset/look to fit a specific physical IR filter wavelength."""
+        prof = get_ir_filter_profile(ir_filter)
+        is_neutral = (
+            self.hot_pixel_threshold == 0.0
+            and self.exposure_ev == 0.0
+            and self.dehaze_strength == 0.0
+            and self.clahe_strength == 0.0
+            and self.color_mode == "channel_mix"
+            and self.mix_matrix == _DEFAULT_IDENTITY_MATRIX
+        )
+
+        color_mode = self.color_mode
+        mono_weights = self.mono_weights
+        hue_shift = self.hue_shift
+        saturation = self.saturation
+        exposure_ev = self.exposure_ev
+        dehaze_strength = self.dehaze_strength
+        clahe_strength = self.clahe_strength
+
+        if prof.name == "590nm":
+            if color_mode == "monochrome":
+                mono_weights = prof.default_mono_weights
+        elif prof.name == "720nm":
+            if color_mode == "monochrome":
+                mono_weights = prof.default_mono_weights
+            elif color_mode == "channel_mix" and not is_neutral:
+                # 720nm has weaker visible-edge chroma than 590nm; compensate slightly.
+                if saturation > 1.0:
+                    saturation = min(2.0, saturation * 1.15)
+                exposure_ev = min(4.0, exposure_ev + 0.15)
+                if dehaze_strength > 0.0:
+                    dehaze_strength = min(1.0, dehaze_strength + 0.05)
+        elif prof.name == "850nm":
+            mono_weights = prof.default_mono_weights
+            if color_mode == "channel_mix" and not is_neutral:
+                color_mode = "monochrome"
+                hue_shift = 0.0
+                saturation = 1.0
+                clahe_strength = max(clahe_strength, 0.35)
+            if not is_neutral:
+                exposure_ev = min(4.0, exposure_ev + 0.20)
+        elif prof.name == "950nm":
+            mono_weights = prof.default_mono_weights
+            if not is_neutral:
+                exposure_ev = min(4.0, exposure_ev + 0.35)
+                if clahe_strength > 0.0:
+                    clahe_strength = max(clahe_strength, 0.40)
+
+        return GradeConfig(
+            version=self.version,
+            ir_filter=prof.name,
+            hot_pixel_threshold=self.hot_pixel_threshold,
+            vignette_strength=self.vignette_strength,
+            wb_mode=self.wb_mode,
+            wb_gains=self.wb_gains,
+            color_mode=color_mode,
+            mix_matrix=[list(r) for r in self.mix_matrix],
+            mono_weights=mono_weights,
+            lut_name=self.lut_name,
+            hue_shift=hue_shift,
+            saturation=saturation,
+            denoise_spatial=self.denoise_spatial,
+            denoise_temporal=self.denoise_temporal,
+            exposure_ev=exposure_ev,
+            highlights=self.highlights,
+            shadows=self.shadows,
+            dehaze_strength=dehaze_strength,
+            clahe_strength=clahe_strength,
+            sharpen_amount=self.sharpen_amount,
+        ).clamped()
+
+    def to_dict(self, include_ir_filter: bool = True) -> dict[str, Any]:
         """Convert to a JSON-serializable dictionary."""
         data = asdict(self)
         data["wb_gains"] = list(self.wb_gains)
         data["mono_weights"] = list(self.mono_weights)
+        if not include_ir_filter:
+            data.pop("ir_filter", None)
         return data
 
     @classmethod
@@ -291,11 +365,14 @@ class GradeConfig:
             sharpen_amount=float(data.get("sharpen_amount", defaults.sharpen_amount)),
         ).clamped()
 
-    def save_json(self, path: str | Path) -> None:
-        """Write GradeConfig to a human-readable .irgrade.json file."""
+    def save_json(self, path: str | Path, include_ir_filter: bool = False) -> None:
+        """Write GradeConfig to a human-readable .irgrade.json preset file."""
         p = Path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(self.to_dict(), indent=2) + "\n", encoding="utf-8")
+        p.write_text(
+            json.dumps(self.to_dict(include_ir_filter=include_ir_filter), indent=2) + "\n",
+            encoding="utf-8",
+        )
 
     @classmethod
     def load_json(cls, path: str | Path) -> GradeConfig:
@@ -317,13 +394,19 @@ def list_builtin_presets(presets_dir: Path | None = None) -> dict[str, Path]:
     return out
 
 
-def load_preset(name_or_path: str | Path, presets_dir: Path | None = None) -> GradeConfig:
-    """Load a GradeConfig by built-in preset name or filesystem path."""
+def load_preset(
+    name_or_path: str | Path,
+    presets_dir: Path | None = None,
+    ir_filter: IRFilter | None = None,
+) -> GradeConfig:
+    """Load a GradeConfig preset and optionally adapt it to a physical IR filter."""
     candidate = Path(name_or_path)
     if candidate.is_file():
-        return GradeConfig.load_json(candidate)
-    builtins = list_builtin_presets(presets_dir)
-    key = str(name_or_path).removesuffix(".irgrade.json")
-    if key in builtins:
-        return GradeConfig.load_json(builtins[key])
-    raise FileNotFoundError(f"Preset not found: {name_or_path}")
+        cfg = GradeConfig.load_json(candidate)
+    else:
+        builtins = list_builtin_presets(presets_dir)
+        key = str(name_or_path).removesuffix(".irgrade.json")
+        if key not in builtins:
+            raise FileNotFoundError(f"Preset not found: {name_or_path}")
+        cfg = GradeConfig.load_json(builtins[key])
+    return cfg.for_ir_filter(ir_filter) if ir_filter is not None else cfg

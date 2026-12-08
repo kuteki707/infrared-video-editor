@@ -636,10 +636,8 @@ class MainWindow(QMainWindow):
         self._request_current_frame()
 
     def _apply_preset_config(self, preset_cfg: GradeConfig) -> None:
-        # Presets define look adjustments; keep the clip's physical IR filter intact.
-        self._config = GradeConfig.from_dict(
-            {**preset_cfg.to_dict(), "ir_filter": self._config.ir_filter}
-        )
+        # Presets are filter-agnostic looks; adapt them to the clip's active IR filter.
+        self._config = preset_cfg.for_ir_filter(self._config.ir_filter)
         self._sync_controls_from_config()
         self._request_current_frame()
 

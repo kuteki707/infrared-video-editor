@@ -66,16 +66,18 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
 
 
 def _resolve_grade(preset: str | None, ir_filter: str | None, input_path: Path | None = None) -> GradeConfig:
-    cfg = load_preset(preset) if preset else GradeConfig()
     effective_filter = ir_filter or (
         infer_ir_filter_from_path(input_path) if input_path is not None else None
     )
+    if preset:
+        cfg = load_preset(preset)
+        if effective_filter:
+            cfg = cfg.for_ir_filter(effective_filter)  # type: ignore[arg-type]
+        return cfg
 
+    cfg = GradeConfig()
     if effective_filter:
-        if preset:
-            cfg = GradeConfig.from_dict({**cfg.to_dict(), "ir_filter": effective_filter})
-        else:
-            cfg = cfg.adapted_for_filter(effective_filter)  # type: ignore[arg-type]
+        cfg = cfg.adapted_for_filter(effective_filter)  # type: ignore[arg-type]
     return cfg
 
 

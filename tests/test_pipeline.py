@@ -88,7 +88,7 @@ def test_builtin_presets_exist_and_load() -> None:
     presets = list_builtin_presets()
     expected = {
         "aerochrome_foliage",
-        "bw_720nm_high_contrast",
+        "bw_high_contrast",
         "raw_linear_neutral",
         "ironbow_false_color",
         "clean_night_ir",
@@ -97,6 +97,34 @@ def test_builtin_presets_exist_and_load() -> None:
     for name in expected:
         cfg = load_preset(name)
         assert isinstance(cfg, GradeConfig)
+
+
+def test_preset_adapts_to_active_ir_filter() -> None:
+    aero = load_preset("aerochrome_foliage")
+    a590 = aero.for_ir_filter("590nm")
+    a720 = aero.for_ir_filter("720nm")
+    a850 = aero.for_ir_filter("850nm")
+    a950 = aero.for_ir_filter("950nm")
+
+    assert a590.ir_filter == "590nm"
+    assert a590.color_mode == "channel_mix"
+    assert a720.ir_filter == "720nm"
+    assert a720.color_mode == "channel_mix"
+    assert a720.saturation > a590.saturation
+    assert a720.exposure_ev > a590.exposure_ev
+    assert a850.ir_filter == "850nm"
+    assert a850.color_mode == "monochrome"
+    assert a850.mono_weights == (0.25, 0.50, 0.25)
+    assert a950.ir_filter == "950nm"
+    assert a950.color_mode == "monochrome"
+    assert a950.saturation == 0.0
+    assert a950.exposure_ev > a590.exposure_ev
+
+    bw = load_preset("bw_high_contrast")
+    assert bw.for_ir_filter("590nm").mono_weights == (0.55, 0.30, 0.15)
+    assert bw.for_ir_filter("720nm").mono_weights == (0.45, 0.35, 0.20)
+    assert bw.for_ir_filter("850nm").mono_weights == (0.25, 0.50, 0.25)
+    assert bw.for_ir_filter("950nm").mono_weights == (0.25, 0.50, 0.25)
 
 
 def test_normalization_and_demosaic_channel_order() -> None:
@@ -223,7 +251,7 @@ def test_real_mcraw_presets_and_preview_latency() -> None:
         _ = process_frame(raw, neutral_cfg, bayer_pattern=bayer_pattern, scale=0.5)
 
         hists: dict[str, np.ndarray] = {}
-        for name in ("raw_linear_neutral", "aerochrome_foliage", "bw_720nm_high_contrast", "ironbow_false_color"):
+        for name in ("raw_linear_neutral", "aerochrome_foliage", "bw_high_contrast", "ironbow_false_color"):
             cfg = load_preset(name)
             res = process_frame(raw, cfg, bayer_pattern=bayer_pattern, scale=0.5, profile_stages=True)
             assert res.rgb_u8.shape == (972, 1296, 3)
@@ -231,7 +259,7 @@ def test_real_mcraw_presets_and_preview_latency() -> None:
             hists[name] = compute_histogram(res.rgb_u8)["luma"]
 
         assert not np.array_equal(hists["raw_linear_neutral"], hists["aerochrome_foliage"])
-        assert not np.array_equal(hists["raw_linear_neutral"], hists["bw_720nm_high_contrast"])
+        assert not np.array_equal(hists["raw_linear_neutral"], hists["bw_high_contrast"])
         assert not np.array_equal(hists["raw_linear_neutral"], hists["ironbow_false_color"])
 
 

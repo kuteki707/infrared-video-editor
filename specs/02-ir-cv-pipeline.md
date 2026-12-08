@@ -69,10 +69,10 @@ Supports three render modes controlled by `color_mode`:
 
 ---
 
-## 3. Built-In Presets
-Ship at least 5 curated presets in `presets/`:
-1. `aerochrome_foliage.irgrade.json` (Channel swap + crimson/magenta foliage matrix + mild dehaze)
-2. `bw_720nm_high_contrast.irgrade.json` (Monochrome IR + strong CLAHE + unsharp mask)
+## 3. Built-In Presets (Filter-Agnostic Looks)
+Presets define look/effect parameters independent of physical lens filters and are dynamically adapted to the active or folder-inherited `ir_filter` via `GradeConfig.for_ir_filter(ir_filter)`:
+1. `aerochrome_foliage.irgrade.json` (False-color crimson foliage & cyan sky matrix + mild dehaze)
+2. `bw_high_contrast.irgrade.json` (Monochrome IR + strong CLAHE + unsharp mask)
 3. `raw_linear_neutral.irgrade.json` (Minimal calibration only—useful as "Before" baseline)
 4. `ironbow_false_color.irgrade.json` (Normalized IR luminance + Ironbow LUT)
 5. `clean_night_ir.irgrade.json` (Hot-pixel repair + spatial/temporal denoise + shadow lift)

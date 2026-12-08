@@ -77,6 +77,7 @@ def test_gui_offscreen_smoke_presets_filters_split_and_trims() -> None:
         _pump_events(app, lambda: not win._render_in_flight)
         assert win._config.ir_filter == "720nm"
         assert win.ir_filter_combo.currentData() == "720nm"
+        assert win._config.exposure_ev > 0.95  # adapted for 720nm filter passband
 
         # LUT Palette must be selectable directly and auto-switch Color Mode to false_color_lut
         assert win.lut_combo.isEnabled()
