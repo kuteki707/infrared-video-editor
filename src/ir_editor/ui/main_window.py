@@ -77,6 +77,7 @@ class MainWindow(QMainWindow):
         self._trim_end: int = 0
         self._playing: bool = False
         self._render_in_flight: bool = False
+        self._latest_req_id: int = 0
         self._syncing_controls: bool = False
         self._export_worker: ExportWorker | None = None
         self._progress_dialog: QProgressDialog | None = None
@@ -687,6 +688,9 @@ class MainWindow(QMainWindow):
 
     def _reset_grade(self) -> None:
         self._config = GradeConfig().adapted_for_filter(self._config.ir_filter)
+        self.preset_combo.blockSignals(True)
+        self.preset_combo.setCurrentIndex(0)
+        self.preset_combo.blockSignals(False)
         self._sync_controls_from_config()
         self._request_current_frame()
 
@@ -702,7 +706,7 @@ class MainWindow(QMainWindow):
         scale = float(self.preview_scale_combo.currentData() or 0.5)
         need_before = self.viewport.view_mode() in ("before", "split")
         self._render_in_flight = True
-        self._render_worker.request_render(
+        self._latest_req_id = self._render_worker.request_render(
             frame_index=self._current_frame,
             config=self._config,
             scale=scale,
@@ -711,13 +715,15 @@ class MainWindow(QMainWindow):
 
     def _on_frame_rendered(
         self,
-        _req_id: int,
+        req_id: int,
         frame_idx: int,
         after_rgb,
         before_rgb,
         hist,
         render_ms: float,
     ) -> None:
+        if req_id < self._latest_req_id:
+            return
         self._render_in_flight = False
         self.viewport.set_frames(after_rgb, before_rgb)
         self.histogram_widget.set_histogram(hist)
@@ -792,26 +798,32 @@ class MainWindow(QMainWindow):
         if self._clip is None:
             QMessageBox.information(self, "Export MP4", "Open an .mcraw clip first.")
             return
+        if self._export_worker is not None and self._export_worker.isRunning():
+            return
         self.stop_playback()
         default_out = self._clip.info.path.with_suffix(".mp4")
-        out_path, _ = QFileDialog.getSaveFileName(
+        out_path_str, _ = QFileDialog.getSaveFileName(
             self,
             "Export Trimmed MP4 (H.264)",
             str(default_out),
             "MP4 Video (*.mp4)",
         )
-        if not out_path:
+        if not out_path_str:
             return
+        out_path = Path(out_path_str)
+        if out_path.suffix.lower() != ".mp4":
+            out_path = out_path.with_suffix(".mp4")
 
         total = self._trim_end - self._trim_start + 1
         dlg = QProgressDialog("Exporting MP4...", "Cancel", 0, total, self)
         dlg.setWindowTitle("Exporting MP4")
         dlg.setWindowModality(Qt.WindowModality.WindowModal)
+        dlg.setAutoClose(False)
         dlg.setMinimumDuration(0)
         self._progress_dialog = dlg
 
         opts = ExportOptions(
-            output_path=Path(out_path),
+            output_path=out_path,
             start_frame=self._trim_start,
             end_frame=self._trim_end,
             crf=18,
@@ -828,10 +840,16 @@ class MainWindow(QMainWindow):
         worker.failed.connect(self._on_export_failed)
         worker.start()
 
-    def _on_export_done(self, result) -> None:
+    def _close_progress_dialog(self) -> None:
         if self._progress_dialog is not None:
+            self._progress_dialog.blockSignals(True)
             self._progress_dialog.close()
+            self._progress_dialog.deleteLater()
             self._progress_dialog = None
+
+    def _on_export_done(self, result) -> None:
+        self._close_progress_dialog()
+        self._export_worker = None
         QMessageBox.information(
             self,
             "Export Complete",
@@ -840,15 +858,13 @@ class MainWindow(QMainWindow):
         )
 
     def _on_export_cancelled(self) -> None:
-        if self._progress_dialog is not None:
-            self._progress_dialog.close()
-            self._progress_dialog = None
+        self._close_progress_dialog()
+        self._export_worker = None
         self.status_label.setText("Export cancelled.")
 
     def _on_export_failed(self, msg: str) -> None:
-        if self._progress_dialog is not None:
-            self._progress_dialog.close()
-            self._progress_dialog = None
+        self._close_progress_dialog()
+        self._export_worker = None
         QMessageBox.critical(self, "Export Failed", msg)
 
     def closeEvent(self, event) -> None:

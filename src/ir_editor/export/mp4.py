@@ -168,15 +168,20 @@ def export_clip(
         )
 
         cancelled = False
+        broken_pipe = False
         try:
             assert proc.stdin is not None
-            proc.stdin.write(first_processed.rgb_u8.tobytes())
-            if progress_callback is not None:
+            try:
+                proc.stdin.write(first_processed.rgb_u8.tobytes())
+            except BrokenPipeError:
+                broken_pipe = True
+
+            if not broken_pipe and progress_callback is not None:
                 if progress_callback(1, total_frames) is False:
                     cancelled = True
 
             for offset in range(1, total_frames):
-                if cancelled:
+                if cancelled or broken_pipe:
                     break
                 frame_idx = start_frame + offset
                 processed = process_frame(
@@ -186,13 +191,20 @@ def export_clip(
                     scale=float(options.scale),
                     neighbor_frames=_neighbors(frame_idx),
                 )
-                proc.stdin.write(processed.rgb_u8.tobytes())
+                try:
+                    proc.stdin.write(processed.rgb_u8.tobytes())
+                except BrokenPipeError:
+                    broken_pipe = True
+                    break
                 if progress_callback is not None:
                     if progress_callback(offset + 1, total_frames) is False:
                         cancelled = True
                         break
 
-            proc.stdin.close()
+            try:
+                proc.stdin.close()
+            except BrokenPipeError:
+                pass
             stderr_bytes = proc.stderr.read() if proc.stderr is not None else b""
             returncode = proc.wait()
 

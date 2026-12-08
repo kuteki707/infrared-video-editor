@@ -88,6 +88,11 @@ def test_gui_offscreen_smoke_presets_filters_split_and_trims() -> None:
         assert win._config.color_mode == "false_color_lut"
         assert win._config.lut_name == "inferno"
 
+        # Resetting grade must return Preset dropdown to "-- Custom --"
+        win._reset_grade()
+        _pump_events(app, lambda: not win._render_in_flight)
+        assert win.preset_combo.currentIndex() == 0
+
         # Cycle through all built-in presets
         for pname in list_builtin_presets():
             idx = win.preset_combo.findData(pname)

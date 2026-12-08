@@ -98,7 +98,7 @@ Clips organized under `videos/590nm/`, `videos/720nm/`, `videos/850nm/`, or `vid
 ## 5. Verification & Benchmark Results
 
 ### Automated Test Suite
-`uv run --offline pytest` — **28 passed in 19.41s**:
+`uv run --offline pytest` — **30 passed**:
 - Decoder open speed, random-access repeatability, LRU eviction, and trimmed 48 kHz PCM audio ([`test_decoder.py`](../tests/test_decoder.py))
 - Calibration, hot-pixel spike/edge preservation, `17×13` vignetting, demosaic channel order, temporal denoising, LUT bounds, `950nm` zero-color guarantee, and folder inference ([`test_pipeline.py`](../tests/test_pipeline.py))
 - Full-res 30-frame H.264 + AAC export verified via `ffprobe` and cooperative cancellation ([`test_export.py`](../tests/test_export.py))

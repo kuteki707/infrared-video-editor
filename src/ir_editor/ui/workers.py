@@ -37,16 +37,19 @@ class RenderWorker(QThread):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._cond = threading.Condition()
+        self._exec_lock = threading.Lock()
         self._clip: McrawClip | None = None
         self._pending: RenderRequest | None = None
         self._stopping = False
         self._next_id = 0
 
     def set_clip(self, clip: McrawClip | None) -> None:
-        with self._cond:
-            self._clip = clip
-            self._pending = None
-            self._cond.notify_all()
+        # Wait for any active frame render to finish before swapping/closing the clip.
+        with self._exec_lock:
+            with self._cond:
+                self._clip = clip
+                self._pending = None
+                self._cond.notify_all()
 
     def request_render(
         self,
@@ -90,14 +93,18 @@ class RenderWorker(QThread):
                 continue
 
             try:
-                raw = clip.get_frame(req.frame_index)
-                neighbors = None
-                if req.config.denoise_temporal > 0.0:
-                    neighbors = []
-                    if req.frame_index > 0:
-                        neighbors.append(clip.get_frame(req.frame_index - 1))
-                    if req.frame_index + 1 < clip.info.frame_count:
-                        neighbors.append(clip.get_frame(req.frame_index + 1))
+                with self._exec_lock:
+                    with self._cond:
+                        if self._stopping or self._clip is not clip:
+                            continue
+                    raw = clip.get_frame(req.frame_index)
+                    neighbors = None
+                    if req.config.denoise_temporal > 0.0:
+                        neighbors = []
+                        if req.frame_index > 0:
+                            neighbors.append(clip.get_frame(req.frame_index - 1))
+                        if req.frame_index + 1 < clip.info.frame_count:
+                            neighbors.append(clip.get_frame(req.frame_index + 1))
 
                 processed = process_frame(
                     raw,

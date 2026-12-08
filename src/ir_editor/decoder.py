@@ -228,10 +228,11 @@ class McrawClip:
             return np.zeros((0, channels), dtype=np.int16)
 
         chunks = self._native.load_audio_chunks()
-        if not chunks:
+        non_empty = [c[1] for c in chunks if c[1].shape[0] > 0]
+        if not non_empty:
             return np.zeros((0, channels), dtype=np.int16)
 
-        full_audio = np.concatenate([c[1] for c in chunks], axis=0)
+        full_audio = np.concatenate(non_empty, axis=0)
         if start_frame == 0 and end_frame == self._info.frame_count - 1:
             return full_audio
 
